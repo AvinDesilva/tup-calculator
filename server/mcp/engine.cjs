@@ -158,9 +158,14 @@ var HOLD_PERIOD = {
   mature_growth: 5,
   mature_stable: 3,
   decline: 3
-}, MIN_VDR = 0.02, BASE_FADE_FLOOR = 0.05;
+}, LASTING_GROWTH = 0.2;
+function limitFastGrowth(initial, year, fade) {
+  let lasting = Math.min(initial, LASTING_GROWTH);
+  return fade(lasting) + (initial - lasting) * Math.pow(0.5, year - 1);
+}
+var MIN_VDR = 0.02, BASE_FADE_FLOOR = 0.05;
 function vdrFactor(initial) {
-  return initial >= 0.4 ? 0.2 : initial >= 0.2 ? 0.15 : 0.1;
+  return initial >= 0.2 ? 0.15 : 0.1;
 }
 function marginModifier(opMargin) {
   return opMargin == null ? 1 : opMargin >= 20 ? 0.8 : opMargin >= 10 ? 1 : opMargin >= 5 ? 1.1 : 1.2;
@@ -231,7 +236,7 @@ function calcTUP(inp, mode, targetPriceOverride) {
   }
   let gr = grTerminal, paybackNote = null;
   paybackTarget === adjPrice && marketCap <= 0 ? paybackNote = "Market value isn't available for this stock, so payback cannot be calculated." : paybackTarget < 0 && (paybackNote = "Adjusted share price is negative \u2014 cash exceeds enterprise value, so payback cannot be calculated.");
-  let fallingKnife = currentPrice > 0 && sma200 > 0 && currentPrice < sma200, tamWarning = revenuePerShare * shares * Math.pow(1 + gr, 10) > 5e12, vdrCtx = {
+  let fallingKnife = currentPrice > 0 && sma200 > 0 && currentPrice < sma200, vdrCtx = {
     stage: lifecycleStage,
     operatingMargin,
     dividendYield,
@@ -239,10 +244,17 @@ function calcTUP(inp, mode, targetPriceOverride) {
   }, rows = [], cum = 0, eps = epsBase, payback = null;
   for (let y = 1; y <= 30; y++) {
     let yearGr;
-    growthOverrides && growthOverrides[y] !== void 0 ? yearGr = growthOverrides[y] / 100 : yearGr = decayMode === "vdr" ? fadedGrowth(grTerminal, y, vdrCtx) : decayMode === "ff" ? fixedFrictionGrowth(grTerminal, y, vdrCtx) : grTerminal, eps *= Math.max(0, 1 + yearGr);
+    if (growthOverrides && growthOverrides[y] !== void 0)
+      yearGr = growthOverrides[y] / 100;
+    else {
+      let fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth;
+      yearGr = decayMode === "none" ? grTerminal : limitFastGrowth(grTerminal - divBonus, y, (lasting) => fade(lasting + divBonus, y, vdrCtx));
+    }
+    eps *= Math.max(0, 1 + yearGr);
     let annual = y >= startYr ? eps : 0;
     cum += annual, rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) }), cum >= paybackTarget && !payback && (payback = y);
   }
+  let tamWarning = rows.slice(0, 10).reduce((rev, r) => rev * Math.max(0, 1 + r.growthRate / 100), revenuePerShare * shares) > 5e12;
   paybackNote && (payback = null);
   let fundamentalVerdict;
   !payback || payback > 30 ? fundamentalVerdict = "avoid" : payback <= threshold * 0.7 ? fundamentalVerdict = "strong_buy" : payback <= threshold * 0.9 ? fundamentalVerdict = "buy" : payback <= threshold * 1.2 ? fundamentalVerdict = "hold" : payback <= threshold * 1.5 ? fundamentalVerdict = "stretched" : fundamentalVerdict = "avoid";
@@ -464,10 +476,9 @@ function unreportedEstimates(estimates, lastReportedYearEnd, now) {
   let time = (date) => new Date(date ?? "").getTime(), reported = time(lastReportedYearEnd), cutoff = Number.isNaN(reported) ? now.getTime() : Math.max(reported + 45 * DAY_MS, now.getTime() - 180 * DAY_MS);
   return estimates.filter((e) => time(e.date) > cutoff).sort((a, b) => time(a.date) - time(b.date));
 }
+var MAX_GROWTH = 100, holdGrowth = (rate) => Math.max(-MAX_GROWTH, Math.min(MAX_GROWTH, rate));
 function forecastGrowth(next, prev) {
-  if (!next || !prev) return null;
-  let rate = (next - prev) / Math.abs(prev) * 100;
-  return next > 0 && prev > 0 ? rate : Math.max(-100, Math.min(100, rate));
+  return !next || !prev ? null : holdGrowth((next - prev) / Math.abs(prev) * 100);
 }
 async function fetchEarnings(ticker) {
   let [income, estimates] = await Promise.all([
@@ -577,7 +588,7 @@ async function lookupTicker(ticker, log, screen) {
       }
     }
   }
-  let sortedGrVals = [...epsGrowthRates].sort((a, b) => a - b), grMid = Math.floor(sortedGrVals.length / 2), grMedian = sortedGrVals.length === 0 ? null : sortedGrVals.length % 2 !== 0 ? sortedGrVals[grMid] : (sortedGrVals[grMid - 1] + sortedGrVals[grMid]) / 2, fallbackHistGrowth = grMedian != null ? grMedian * 100 : 10, growthCAGR = (end, begin, n) => n <= 0 || end <= 0 || begin <= 0 ? null : (Math.pow(end / begin, 1 / n) - 1) * 100, CAGR_CAP = 100, anchoredCAGR = (targetIdx) => {
+  let sortedGrVals = [...epsGrowthRates].sort((a, b) => a - b), grMid = Math.floor(sortedGrVals.length / 2), grMedian = sortedGrVals.length === 0 ? null : sortedGrVals.length % 2 !== 0 ? sortedGrVals[grMid] : (sortedGrVals[grMid - 1] + sortedGrVals[grMid]) / 2, fallbackHistGrowth = grMedian != null ? grMedian * 100 : 10, growthCAGR = (end, begin, n) => n <= 0 || end <= 0 || begin <= 0 ? null : (Math.pow(end / begin, 1 / n) - 1) * 100, CAGR_CAP = MAX_GROWTH, anchoredCAGR = (targetIdx) => {
     let end = epsHistory[0];
     if (end <= 0) return null;
     let fullRate = growthCAGR(end, epsHistory[targetIdx], targetIdx);
@@ -617,7 +628,7 @@ async function lookupTicker(ticker, log, screen) {
     analystGrowth = estimatedG1;
   else {
     let estRev = estFwd?.revenueAvg || 0, estRev2 = estFwd2?.revenueAvg || 0;
-    estRev2 > 0 && estRev > 0 ? analystGrowth = (estRev2 / estRev - 1) * 100 : estRev > 0 && latestRevenue > 0 && (analystGrowth = (estRev - latestRevenue) / latestRevenue * 100);
+    estRev2 > 0 && estRev > 0 ? analystGrowth = holdGrowth((estRev2 / estRev - 1) * 100) : estRev > 0 && latestRevenue > 0 && (analystGrowth = holdGrowth((estRev - latestRevenue) / latestRevenue * 100));
   }
   let fwdGrowthY1 = analystGrowth, fwdCAGRValue = null, fwdGrowthY2 = estimatedG1 != null ? forecastGrowth(epsTp2, epsTp1) : null;
   epsT > 0 && epsTp2 > 0 ? fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100 : epsT > 0 && epsTp1 > 0 && (fwdCAGRValue = (Math.sqrt(epsTp1 / epsT) - 1) * 100);
