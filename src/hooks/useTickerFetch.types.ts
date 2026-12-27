@@ -53,6 +53,7 @@ export interface UseTickerFetchReturn {
   // Fetched data
   company: string;
   meta: { sector: string; industry: string };
+  currency: string;
   isConverted: boolean;
   currencyNote: string;
   currencyMismatchWarning: string;
