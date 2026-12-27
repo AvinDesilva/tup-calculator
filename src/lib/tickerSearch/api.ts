@@ -23,6 +23,7 @@ export interface SearchResult {
 
 export async function searchTickers(query: string): Promise<SearchResult[]> {
   try {
+    fmpPacer.spend(1);
     const res = await fetch(`/api/search?query=${encodeURIComponent(query)}&limit=10`);
     if (!res.ok) return [];
     return (await res.json()) as SearchResult[];
@@ -110,6 +111,9 @@ export class RateLimitError extends Error {
   }
 }
 
+/** The provider answered, but has no usable data for this one stock. */
+export class StockDataError extends Error {}
+
 function parseRetryAfter(res: Response, body: string): number | null {
   const header = res.headers.get("Retry-After");
   if (header) {
@@ -137,7 +141,8 @@ export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
     if (res.status === 429) throw new RateLimitError(parseRetryAfter(res, body));
     if (res.status === 404) { console.warn(`[fetchFMP] 404 /${endpoint}`); }
     else { console.error(`[fetchFMP] FAIL ${res.status} /${endpoint}`, body); }
-    throw new Error(`Unable to fetch market data (HTTP ${res.status}: ${endpoint.split("?")[0]}). Please try again.`);
+    const ErrorType = [402, 403, 404].includes(res.status) ? StockDataError : Error;
+    throw new ErrorType(`Unable to fetch market data (HTTP ${res.status}: ${endpoint.split("?")[0]}). Please try again.`);
   }
   return res.json() as T;
 }
@@ -340,7 +345,8 @@ export async function lookupTickerForScreen(ticker: string): Promise<TickerData 
   const [income, estimates] = await Promise.all([
     fetchIncome(t),
     fetchEstimates(t).catch(e => {
-      if (e instanceof RateLimitError) throw e;
+      // A passing server error must not be remembered as "no earnings expected"
+      if (!(e instanceof StockDataError)) throw e;
       return [] as FMPEstimate[];
     }),
   ]);
@@ -401,7 +407,7 @@ export async function lookupTicker(
 ): Promise<TickerData> {
   const t = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9$.-]{1,10}$/.test(t)) {
-    throw new Error("Invalid ticker symbol. Use letters, numbers, $, ., or - only (max 10 characters).");
+    throw new StockDataError("Invalid ticker symbol. Use letters, numbers, $, ., or - only (max 10 characters).");
   }
 
   log(`Fetching data for ${t} from FMP endpoints...`);
@@ -435,7 +441,7 @@ export async function lookupTicker(
     fetchFMP<FMPDividend[] | FMPDividendHistory>(`dividends?symbol=${t}&limit=8`)
       .then(d => { log("  ✓ /dividends — dividend history for forward yield"); return d; })
       .catch(e => {
-        if (e instanceof RateLimitError) throw e;
+        if (e instanceof RateLimitError || (screen && !(e instanceof StockDataError))) throw e;
         log("  ⚠ /dividends — not available");
         return [] as FMPDividend[];
       }),
@@ -466,7 +472,7 @@ export async function lookupTicker(
 
   ]);
 
-  if (!profile?.[0] || !quote?.[0]) throw new Error("Ticker not found or API limit reached.");
+  if (!profile?.[0] || !quote?.[0]) throw new StockDataError("Ticker not found or API limit reached.");
 
   const p   = profile[0];
   const q   = quote[0];

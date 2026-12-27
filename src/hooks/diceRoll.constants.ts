@@ -18,12 +18,12 @@
 //   - FMP plan ceiling: 750 req/min
 //
 // PACE_* keep any 60 seconds of rolling within the tightest of these:
-// 80 + 60×3.5 = 290 requests. Once the burst is spent, batches wait for budget.
+// 80 + 60×3 = 260 requests, leaving room for sign-in and watchlist calls. Once the burst is spent, batches wait for budget.
 
 export const BATCH_SIZE         = 3;
 export const MAX_CHECKS         = 15;
 export const PACE_BURST         = 80;
-export const PACE_PER_SECOND    = 3.5;
+export const PACE_PER_SECOND    = 3;
 export const BATCH_REQUESTS     = 26;   // one full batch plus loading its winner
 export const BATCH_DELAY_MS     = 200;
 export const SCREEN_TIMEOUT_MS  = 10000;
