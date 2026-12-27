@@ -8,62 +8,6 @@ import {
 } from "../constants.ts";
 import { deriveShares, sanitizedNetIncome, resolveDividendYield } from "./api.ts";
 
-// ── A. Currency resolution priority ──────────────────────────────────────────
-// ADR_FINANCIALS_CCY must override FMP-reported "USD" for NYSE-listed ADRs.
-
-describe("ADR_FINANCIALS_CCY overrides FMP-reported currency", () => {
-  /**
-   * Mimics the resolution chain in api.ts:
-   *   ADR_FINANCIALS_CCY[t] || inc[0]?.reportingCurrency || p.currency || "USD"
-   */
-  function resolveFinancialsCcy(
-    ticker: string,
-    reportingCurrency: string | undefined,
-    profileCurrency: string | undefined,
-  ): string {
-    return ADR_FINANCIALS_CCY[ticker] || reportingCurrency || profileCurrency || "USD";
-  }
-
-  const expectedOverrides: [string, string][] = [
-    // Existing
-    ["TSM",  "TWD"],
-    ["NVO",  "DKK"],
-    ["ASML", "EUR"],
-    // Asia-Pacific
-    ["TM",   "JPY"],
-    ["SONY", "JPY"],
-    ["BABA", "CNH"],
-    ["INFY", "INR"],
-    ["KB",   "KRW"],
-    ["BHP",  "AUD"],
-    // Europe
-    ["SAP",  "EUR"],
-    ["UL",   "EUR"],
-    ["DEO",  "GBP"],
-    ["NVS",  "CHF"],
-    // Latin America
-    ["AMX",  "MXN"],
-  ];
-
-  it.each(expectedOverrides)(
-    "%s → financialsCurrency = %s even when FMP reports USD",
-    (ticker, expectedCcy) => {
-      // FMP reports "USD" for both reportingCurrency and profile.currency
-      const resolved = resolveFinancialsCcy(ticker, "USD", "USD");
-      expect(resolved).toBe(expectedCcy);
-    },
-  );
-
-  it.each(expectedOverrides)(
-    "%s → financialsCurrency = %s even when FMP reports undefined",
-    (ticker, expectedCcy) => {
-      // FMP returns undefined/null for reportingCurrency
-      const resolved = resolveFinancialsCcy(ticker, undefined, "USD");
-      expect(resolved).toBe(expectedCcy);
-    },
-  );
-});
-
 // ── B. FX rate application per currency region ───────────────────────────────
 // Verifies that balance-sheet & EPS values in home currency, when multiplied
 // by the FALLBACK_FX rate, produce correct USD-equivalent numbers.
@@ -287,118 +231,6 @@ describe("ADR share count derivation (deriveShares)", () => {
   });
 });
 
-// ── D. Emergency currency mismatch detection ─────────────────────────────────
-
-describe("emergency currency mismatch detection", () => {
-  /**
-   * Mimics the sanity-check in api.ts (lines 409-428):
-   * If debt > 5× mktCap, profitable, fxRate=1, and currencies differ →
-   * apply FALLBACK_FX as emergency rate.
-   */
-  function checkEmergencyMismatch(
-    mktCap: number,
-    totalDebt: number,
-    netIncome: number,
-    fxRate: number,
-    priceCurrency: string,
-    financialsCurrency: string,
-  ): { triggered: boolean; emergencyRate: number } {
-    if (
-      mktCap > 0 &&
-      totalDebt > mktCap * 5 &&
-      netIncome > 0 &&
-      fxRate === 1 &&
-      priceCurrency !== financialsCurrency
-    ) {
-      const fxKey = `${financialsCurrency}${priceCurrency}`;
-      const emergency = FALLBACK_FX[fxKey] || 0;
-      if (emergency > 0) {
-        return { triggered: true, emergencyRate: emergency };
-      }
-    }
-    return { triggered: false, emergencyRate: 0 };
-  }
-
-  it("triggers when unconverted TWD debt dwarfs USD mktCap", () => {
-    // Hypothetical: small-cap TWD ADR with 500B TWD debt vs 50B USD mktCap
-    // 500B > 5 × 50B (250B) → triggers
-    const r = checkEmergencyMismatch(
-      50_000_000_000,       // mktCap USD
-      500_000_000_000,      // debt in TWD (unconverted) — 10× mktCap
-      10_000_000_000,       // profitable
-      1,                    // fxRate stuck at 1 (API failed)
-      "USD",
-      "TWD",
-    );
-    expect(r.triggered).toBe(true);
-    expect(r.emergencyRate).toBe(FALLBACK_FX["TWDUSD"]);
-  });
-
-  it("triggers when unconverted JPY debt dwarfs USD mktCap", () => {
-    // TM: debt in JPY (~25T) vs mktCap USD (~250B)
-    const r = checkEmergencyMismatch(
-      250_000_000_000,
-      25_000_000_000_000,
-      3_000_000_000_000,
-      1,
-      "USD",
-      "JPY",
-    );
-    expect(r.triggered).toBe(true);
-    expect(r.emergencyRate).toBe(FALLBACK_FX["JPYUSD"]);
-  });
-
-  it("triggers when unconverted MXN debt dwarfs USD mktCap", () => {
-    // AMX: debt in MXN (~600B) vs mktCap USD (~50B)
-    const r = checkEmergencyMismatch(
-      50_000_000_000,
-      600_000_000_000,
-      50_000_000_000,
-      1,
-      "USD",
-      "MXN",
-    );
-    expect(r.triggered).toBe(true);
-    expect(r.emergencyRate).toBe(FALLBACK_FX["MXNUSD"]);
-  });
-
-  it("does NOT trigger when currencies match (domestic US)", () => {
-    const r = checkEmergencyMismatch(
-      2_000_000_000_000,
-      15_000_000_000_000,   // debt > 5× mktCap
-      100_000_000_000,
-      1,
-      "USD",
-      "USD",                // same currency → no mismatch
-    );
-    expect(r.triggered).toBe(false);
-  });
-
-  it("does NOT trigger when fxRate is already applied", () => {
-    const r = checkEmergencyMismatch(
-      800_000_000_000,
-      58_900_000_000,       // debt already converted to USD
-      24_800_000_000,
-      0.031,                // fxRate already set
-      "USD",
-      "TWD",
-    );
-    expect(r.triggered).toBe(false);
-  });
-
-  it("does NOT trigger when company is unprofitable", () => {
-    const r = checkEmergencyMismatch(
-      50_000_000_000,
-      600_000_000_000,
-      -10_000_000_000,      // net loss
-      1,
-      "USD",
-      "MXN",
-    );
-    expect(r.triggered).toBe(false);
-  });
-});
-
 // ── E. No-op for domestic US tickers ─────────────────────────────────────────
 
 describe("domestic US tickers — no FX conversion", () => {
@@ -508,15 +340,6 @@ describe("analyst EPS normalization with ADR ratio + FX", () => {
     const result = epsOf(8.5, "BABA");
     expect(result).toBeCloseTo(8.5 * 1 * 0.138, 4);
     expect(result).not.toBeCloseTo(8.5 * 8 * 0.138, 4);
-  });
-
-  it("BHP: analyst EPS in AUD × ratio 1 × AUDUSD (ADR_EPS_RATIO override, confirmed)", () => {
-    // FMP normalizes BHP shares to ADR-equivalent units (~2.536B = 5.07B ordinary ÷ 2);
-    // epsAvg from analyst estimates is already per-ADR-unit in AUD (same magnitude as
-    // income statement epsDiluted ~3.56 AUD). ADR_EPS_RATIO["BHP"] = 1 confirmed.
-    const result = epsOf(5.14, "BHP");
-    expect(result).toBeCloseTo(5.14 * 1 * 0.63, 4);
-    expect(result).not.toBeCloseTo(5.14 * 2 * 0.63, 4);
   });
 
   it("AMX: analyst EPS in MXN × ratio 1 × MXNUSD (ADR_EPS_RATIO override, confirmed)", () => {

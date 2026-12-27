@@ -1,3 +1,4 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { memo, useState, useEffect, useRef } from "react";
 import { VERDICT } from "../../lib/constants.ts";
 import { f } from "../../lib/utils.ts";
@@ -9,6 +10,7 @@ import type { VerdictCardProps } from "./VerdictCard.types.ts";
 const STUB_MAX_LEN = 34;
 
 function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, currentPrice, growthScenario, onScenarioChange, hasScenarioData, priceMode, onPriceModeToggle, animationKey, companyName }: VerdictCardProps) {
+  const { money } = useMoney();
   const companyDisplay = companyName
     ? (companyName.length > STUB_MAX_LEN ? companyName.slice(0, STUB_MAX_LEN - 1).trimEnd() + "…" : companyName)
     : "";
@@ -177,21 +179,21 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               <>
                 {currentPrice > 0 && (
                   <>
-                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "13px", fontWeight: 400, color: "#666" }}>${f(currentPrice)}</span>
+                    <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: "13px", fontWeight: 400, color: "#666" }}>{money(currentPrice)}</span>
                     <span style={{ fontSize: "10px", color: "#555" }}>→</span>
                   </>
                 )}
-                <output data-agent-target="adjusted-price" aria-live="off" style={valueStyle}>{`$${f(result.adjPrice)}`}</output>
+                <output data-agent-target="adjusted-price" aria-live="off" style={valueStyle}>{money(result.adjPrice)}</output>
               </>
             ) : (
-              <span style={valueStyle}>${f(currentPrice)}</span>
+              <span style={valueStyle}>{money(currentPrice)}</span>
             )}
           </div>
         </div>
         {/* EPS Base */}
         <div style={{ padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.06)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <div style={labelStyle}>EPS Base</div>
-          <div style={valueStyle}><output data-agent-target="base-eps" aria-live="off">{`$${f(result.epsBase)}`}</output></div>
+          <div style={valueStyle}><output data-agent-target="base-eps" aria-live="off">{money(result.epsBase)}</output></div>
         </div>
         {/* Growth + step buttons */}
         <div style={{ padding: "10px 0" }}>
@@ -331,7 +333,7 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
                 Technically Sound
               </div>
               <p data-agent-target="momentum-score" data-agent-value="above-200d-sma" style={{ fontSize: "11px", color: "rgba(0,191,165,0.7)", lineHeight: 1.75, margin: 0 }}>
-                Price is trading above the 200-day SMA{result.sma200 > 0 ? ` of $${f(result.sma200)}` : ""}, confirming an uptrend.
+                Price is trading above the 200-day SMA{result.sma200 > 0 ? ` of ${money(result.sma200)}` : ""}, confirming an uptrend.
               </p>
             </div>
           </div>
@@ -347,7 +349,7 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               </div>
               <p data-agent-target="momentum-score" data-agent-value="below-200d-sma" style={{ fontSize: "11px", color: "#d4923c", lineHeight: 1.75, margin: 0 }}>
                 The math suggests a Buy, but the stock is in a downtrend (trading below its 200-day SMA
-                {result.sma200 > 0 ? ` of $${f(result.sma200)}` : ""}).{" "}
+                {result.sma200 > 0 ? ` of ${money(result.sma200)}` : ""}).{" "}
                 Consider scaling in <strong style={{ color: "#f5a020" }}>only after price stabilizes above the 200-day SMA</strong>.
               </p>
             </div>

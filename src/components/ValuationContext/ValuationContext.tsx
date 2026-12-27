@@ -1,3 +1,4 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect } from "react";
 import { useInView } from "../../hooks/useInView.ts";
 import { Panel } from "./Panel.tsx";
@@ -51,6 +52,7 @@ export function ValuationContext({
   strongBuyPrice, buyPrice, currentPrice, adjPrice, priceMode = "adj",
   guruData, showPriceTargets = true, metricHistory,
 }: ValuationContextProps) {
+  const { money } = useMoney();
   const mono = C.mono;
 
   const hasStrongBuy = strongBuyPrice != null && strongBuyPrice > 0 && currentPrice > 0;
@@ -188,14 +190,14 @@ export function ValuationContext({
 
   const sbPanel: PanelData | null = hasStrongBuy ? {
     key: "strongbuy", title: "Deeply Discounted Below",
-    value: `$${(strongBuyPrice as number).toFixed(2)}`,
+    value: money(strongBuyPrice),
     icon: sbBelow ? "▲▲" : null, color: sbColor,
     sub: sbDiffPct != null ? fmtDiff(sbDiffPct) : "",
   } : null;
 
   const buyPanel: PanelData | null = hasBuy ? {
     key: "buy", title: "Fairly Priced Below",
-    value: `$${(buyPrice as number).toFixed(2)}`,
+    value: money(buyPrice),
     icon: buyBelow ? "▲" : null, color: buyColor,
     sub: buyDiffPct != null ? fmtDiff(buyDiffPct) : "",
   } : null;

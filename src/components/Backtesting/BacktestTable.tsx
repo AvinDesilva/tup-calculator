@@ -1,3 +1,4 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { useState } from "react";
 import { C } from "../../lib/theme.ts";
 import { VERDICT } from "../../lib/constants.ts";
@@ -78,6 +79,7 @@ function GrowthPct({ value, label }: { value: number; label?: string }) {
 }
 
 function ExpandedDetail({ row, colSpan }: { row: BacktestRow; colSpan: number }) {
+  const { money } = useMoney();
   const { snapshot, adjPrice, epsBase, grTerminal, fallingKnife } = row;
   const inp = snapshot.inputState;
 
@@ -115,31 +117,31 @@ function ExpandedDetail({ row, colSpan }: { row: BacktestRow; colSpan: number })
 
           {/* Column 1: Enterprise Value */}
           {col("Enterprise Value", <>
-            <DetailRow label="Market Cap" value={`$${f(inp.marketCap)}`} />
-            <DetailRow label="Total Debt" value={`$${f(inp.debt)}`}
+            <DetailRow label="Market Cap" value={money(inp.marketCap)} />
+            <DetailRow label="Total Debt" value={money(inp.debt)}
               sub={!snapshot.debtAvailable ? "estimated" : undefined} />
-            <DetailRow label="Cash" value={`$${f(inp.cash)}`} />
+            <DetailRow label="Cash" value={money(inp.cash)} />
             <DetailRow label="Shares" value={`${f(inp.shares)}`} />
             <DetailRow
               label="Adj. Share Price"
-              value={<span style={{ color: C.accent, fontWeight: 600 }}>${adjPrice.toFixed(2)}</span>}
+              value={<span style={{ color: C.accent, fontWeight: 600 }}>{money(adjPrice)}</span>}
               sub="(EV ÷ shares)"
             />
           </>)}
 
           {/* Column 2: Earnings */}
           {col("Earnings", <>
-            <DetailRow label="TTM EPS" value={`$${inp.ttmEPS.toFixed(3)}`} />
+            <DetailRow label="TTM EPS" value={money(inp.ttmEPS, 3)} />
             <DetailRow
               label="Forward EPS"
-              value={`$${inp.forwardEPS.toFixed(3)}`}
+              value={money(inp.forwardEPS, 3)}
               sub="(actual Y+1)"
             />
             <DetailRow
               label="Base EPS"
               value={
                 epsBase != null
-                  ? <span style={{ color: C.accent }}>${epsBase.toFixed(3)}</span>
+                  ? <span style={{ color: C.accent }}>{money(epsBase, 3)}</span>
                   : <span style={{ color: C.text3 }}>—</span>
               }
               sub="((TTM + Fwd) ÷ 2)"
@@ -181,12 +183,12 @@ function ExpandedDetail({ row, colSpan }: { row: BacktestRow; colSpan: number })
 
           {/* Column 4: Technical */}
           {col("Technical", <>
-            <DetailRow label="Entry Price" value={`$${snapshot.snapshotPrice.toFixed(2)}`} />
+            <DetailRow label="Entry Price" value={money(snapshot.snapshotPrice)} />
             <DetailRow
               label="200-Day SMA"
               value={
                 inp.sma200 > 0
-                  ? `$${inp.sma200.toFixed(2)}`
+                  ? money(inp.sma200)
                   : <span style={{ color: C.text3 }}>N/A</span>
               }
             />
@@ -224,6 +226,7 @@ function ExpandedDetail({ row, colSpan }: { row: BacktestRow; colSpan: number })
 // ── Main table ────────────────────────────────────────────────────────────────
 
 export function BacktestTable({ rows, spyUnavailable }: BacktestTableProps) {
+  const { money } = useMoney();
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   if (!rows.length) return null;
 
@@ -296,10 +299,10 @@ export function BacktestTable({ rows, spyUnavailable }: BacktestTableProps) {
 
                   {/* Entry Price */}
                   <td style={{ ...tdStyle(), color: C.text2 }}>
-                    ${snapshot.snapshotPrice.toFixed(2)}
+                    {money(snapshot.snapshotPrice)}
                     {adjPrice !== snapshot.snapshotPrice && (
                       <span style={{ color: C.text3, fontSize: "9px", display: "block" }}>
-                        adj ${adjPrice.toFixed(2)}
+                        adj {money(adjPrice)}
                       </span>
                     )}
                   </td>

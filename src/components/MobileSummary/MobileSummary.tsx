@@ -1,3 +1,4 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { C } from "../../lib/theme.ts";
 import { f } from "../../lib/utils.ts";
 import type { TUPResult, PriceMode } from "../../lib/types.ts";
@@ -12,6 +13,7 @@ export interface MobileSummaryProps {
 }
 
 export function MobileSummary({ result, currentPrice, adjPrice, priceMode, onPriceModeToggle, onGrowthStep }: MobileSummaryProps) {
+  const { money } = useMoney();
   const techStatus = result ? (
     result.paybackNote ? { label: "N/A", color: "#888", sym: "—" } :
     (!result.fallingKnife && result.sma200 > 0) ? { label: "Sound", color: "#00BFA5", sym: "✓" } :
@@ -24,7 +26,7 @@ export function MobileSummary({ result, currentPrice, adjPrice, priceMode, onPri
     <div className="rsp-mobile-summary" style={{ display: "none", animation: "fadeInUp 0.5s 0.2s ease both" }}>
       <div style={{ textAlign: "center" }}>
         <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: "#666", marginBottom: "4px" }}>{priceMode === "adj" ? "Adj. Price" : "Listed Price"}</div>
-        <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: C.text1 }}>${f(priceMode === "adj" ? adjPrice : currentPrice)}</div>
+        <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: C.text1 }}>{money(priceMode === "adj" ? adjPrice : currentPrice)}</div>
         {currentPrice > 0 && (
           <button
             onClick={onPriceModeToggle}

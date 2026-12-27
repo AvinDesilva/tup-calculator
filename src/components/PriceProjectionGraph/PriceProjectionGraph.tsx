@@ -1,3 +1,4 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   ComposedChart, Line, XAxis, YAxis, CartesianGrid,
@@ -33,6 +34,7 @@ function PriceProjectionGraphImpl({
   lifecycleStage,
   dividendYield,
 }: PriceProjectionGraphProps) {
+  const { symbol } = useMoney();
   const body = C.body;
   const mono = C.mono;
 
@@ -132,12 +134,15 @@ function PriceProjectionGraphImpl({
     };
   };
 
-  const tickFmt = (v: number) => `$${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(0)}`;
+  const tickFmt = useCallback(
+    (v: number) => `${symbol}${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(v < 10 ? 2 : 0)}`,
+    [symbol],
+  );
 
   const tooltipContent = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (props: any) => <ChartTooltip {...props} currentPrice={currentPrice} tickFmt={tickFmt} mono={mono} />,
-    [currentPrice, mono],
+    [currentPrice, mono, tickFmt],
   );
 
   if (currentPrice <= 0) {

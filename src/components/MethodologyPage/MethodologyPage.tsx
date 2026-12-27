@@ -267,6 +267,11 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             with $50B in debt is far more expensive to "own" than one with $50B in cash — even if
             their market caps are identical. The adjusted price captures this difference.
           </CalloutBlock>
+          <CalloutBlock label="Stocks Listed Outside the US">
+            Every figure is shown in the currency the stock trades in. If a company reports in another
+            currency, its accounts and analyst estimates are converted at today's exchange rate first.
+            London prices, quoted in pence, are shown in pounds.
+          </CalloutBlock>
         </section>
 
         {/* 02 Historical EPS Growth */}

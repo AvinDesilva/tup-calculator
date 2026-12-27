@@ -55,8 +55,7 @@ export const ADR_EPS_RATIO: Record<string, number> = {
 };
 
 // ─── ADR underlying financials currency ─────────────────────────────────────
-// FMP may report p.currency / reportingCurrency as "USD" for NYSE-listed ADRs,
-// but the balance sheet and income statement values are in the home currency.
+// Only used when a statement arrives without its own reportedCurrency.
 export const ADR_FINANCIALS_CCY: Record<string, string> = {
   // ── Existing (verified) ──
   NVO:  "DKK",   // Novo Nordisk — Copenhagen → DKK financials
@@ -66,14 +65,10 @@ export const ADR_FINANCIALS_CCY: Record<string, string> = {
   TM:   "JPY",   // Toyota — Tokyo → JPY financials
   SONY: "JPY",   // Sony — Tokyo → JPY financials
   BABA: "CNH",   // Alibaba — Hong Kong → RMB/CNH financials
-  INFY: "INR",   // Infosys — Mumbai → INR financials
   KB:   "KRW",   // KB Financial — Seoul → KRW financials
-  BHP:  "AUD",   // BHP Group — Sydney → AUD financials
   // ── Europe ──
   SAP:  "EUR",   // SAP — Frankfurt → EUR financials
   UL:   "EUR",   // Unilever — London but reports EUR
-  DEO:  "GBP",   // Diageo — London → GBP financials
-  NVS:  "CHF",   // Novartis — Zurich → CHF financials
   // ── Latin America ──
   AMX:  "MXN",   // América Móvil — Mexico City → MXN financials
 };
@@ -113,6 +108,7 @@ export const FALLBACK_FX: Record<string, number> = {
   DKKUSD: 0.145, SEKUSD: 0.091, NOKUSD: 0.091, EURUSD: 1.09,
   CADUSD: 0.74,  GBPUSD: 1.26,  JPYUSD: 0.0067, AUDUSD: 0.63,
   HKDUSD: 0.128, SGDUSD: 0.74,  CHFUSD: 1.11,   CNHUSD: 0.138,
+  CNYUSD: 0.138, ZARUSD: 0.055, ILSUSD: 0.27,
   TWDUSD: 0.031, INRUSD: 0.012, KRWUSD: 0.00073,
   MXNUSD: 0.058, BRLUSD: 0.175,
 };
