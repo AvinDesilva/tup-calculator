@@ -51,22 +51,29 @@ export async function suggestBroaderFilters(
     // First, because a fund is usually the narrowest filter
     wider.unshift({ label: `Look beyond ${filters.indexEtf}`, filters: { ...filters, indexEtf: "" } });
   }
-  if (filters.exchange.length > 0) {
+  if (filters.exchange.some(e => e === "LSE" || e === "TSX")) {
+    // An empty list means US only, which would drop the chosen exchange
+    wider.push({ label: "Add US exchanges", filters: { ...filters, exchange: [...new Set([...filters.exchange, "NYSE" as const, "NASDAQ" as const])] } });
+  } else if (filters.exchange.length > 0) {
     wider.push({ label: "All US exchanges", filters: { ...filters, exchange: [] } });
   }
   if (filters.sector) {
     wider.push({ label: "All sectors", filters: { ...filters, sector: "" } });
   }
 
-  const byPool = await Promise.all(wider.map(async (s): Promise<RollSuggestion | null> => {
+  // One pool at a time: the server allows 20 concurrent requests, and the user
+  // may already be rolling again.
+  const inPool = new Set(pool);
+  const byPool: RollSuggestion[] = [];
+  for (const s of wider) {
+    if (byRange.length + byPool.length >= MAX_SUGGESTIONS) break;
     try {
-      const current = new Set(pool);
-      const gain = (await fetchPool(s.filters)).filter(t => !current.has(t)).length;
-      return gain > 0 ? { ...s, detail: `+${gain.toLocaleString("en-US")} ${gain === 1 ? "company" : "companies"}` } : null;
+      const gain = (await fetchPool(s.filters)).filter(t => !inPool.has(t)).length;
+      if (gain > 0) byPool.push({ ...s, detail: `+${gain.toLocaleString("en-US")} ${gain === 1 ? "company" : "companies"}` });
     } catch {
-      return { ...s, detail: "" }; // still a valid way to widen, just without a count
+      byPool.push({ ...s, detail: "" }); // still a valid way to widen, just without a count
     }
-  }));
+  }
 
-  return [...byRange, ...byPool.filter(s => s !== null)].slice(0, MAX_SUGGESTIONS);
+  return [...byRange, ...byPool].slice(0, MAX_SUGGESTIONS);
 }
