@@ -226,6 +226,7 @@ function ExpandedDetail({ row, colSpan }: { row: BacktestRow; colSpan: number })
 // ── Main table ────────────────────────────────────────────────────────────────
 
 export function BacktestTable({ rows, spyUnavailable }: BacktestTableProps) {
+  const { money } = useMoney();
   const [expandedYear, setExpandedYear] = useState<number | null>(null);
   if (!rows.length) return null;
 
@@ -298,10 +299,10 @@ export function BacktestTable({ rows, spyUnavailable }: BacktestTableProps) {
 
                   {/* Entry Price */}
                   <td style={{ ...tdStyle(), color: C.text2 }}>
-                    ${snapshot.snapshotPrice.toFixed(2)}
+                    {money(snapshot.snapshotPrice)}
                     {adjPrice !== snapshot.snapshotPrice && (
                       <span style={{ color: C.text3, fontSize: "9px", display: "block" }}>
-                        adj ${adjPrice.toFixed(2)}
+                        adj {money(adjPrice)}
                       </span>
                     )}
                   </td>

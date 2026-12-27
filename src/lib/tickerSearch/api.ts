@@ -132,6 +132,8 @@ export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
     if (res.status === 401) throw new Error("Invalid API key.");
+    // Statements for most exchanges outside the US, UK and Canada need a higher FMP plan
+    if (res.status === 402) throw new Error("Market data for this stock isn't available here. US, London and Toronto listings are covered.");
     if (res.status === 429) throw new RateLimitError(parseRetryAfter(res, body));
     if (res.status === 404) { console.warn(`[fetchFMP] 404 /${endpoint}`); }
     else { console.error(`[fetchFMP] FAIL ${res.status} /${endpoint}`, body); }
