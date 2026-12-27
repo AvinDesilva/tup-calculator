@@ -66,22 +66,14 @@ export function DiceStatus({ status, ranges, onKeepLooking, onReplay, onSuggesti
   }
 
   if (status.kind === "match") {
-    const { stats, recent } = status;
-    const left = stats.poolSize - stats.checked;
-    const earlier = recent.slice(1); // the first is the stock on screen
+    const earlier = status.recent.slice(1); // the first is the stock on screen
+    if (earlier.length === 0) return null;
     return (
-      <div style={wrap}>
-        <div>
-          {count(stats.seenMatches, "match", "matches")} so far, {left > 0 ? `${count(left, "company", "companies")} left to explore` : "every company checked"}
-        </div>
-        {earlier.length > 0 && (
-          <div style={{ ...rowStyle, marginTop: "8px" }}>
-            <span>Earlier rolls</span>
-            {earlier.map(t => (
-              <button key={t} onClick={() => onRevisit(t)} aria-label={`Go back to ${t}`} style={{ ...buttonStyle, padding: "6px 10px", fontFamily: C.mono, fontSize: "12px" }}>{t}</button>
-            ))}
-          </div>
-        )}
+      <div style={{ ...wrap, ...rowStyle }}>
+        <span>Earlier rolls</span>
+        {earlier.map(t => (
+          <button key={t} onClick={() => onRevisit(t)} aria-label={`Go back to ${t}`} style={{ ...buttonStyle, padding: "6px 10px", fontFamily: C.mono, fontSize: "12px" }}>{t}</button>
+        ))}
       </div>
     );
   }

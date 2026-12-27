@@ -7,6 +7,7 @@ import { suggestBroaderFilters } from "./suggestions.ts";
 import type { RollFilters } from "../types.ts";
 
 class RateLimit extends Error {}
+class BadStock extends Error {}
 
 /** `paybacks` is the whole market: ticker → payback. */
 function setup(paybacks: Record<string, number | null>, overrides: Partial<RollOptions<string>> = {}) {
@@ -16,6 +17,7 @@ function setup(paybacks: Record<string, number | null>, overrides: Partial<RollO
     pool: Object.keys(paybacks), ranges: ["10–12"], memory, screen,
     load: async t => ({ payback: paybacks[t], data: `data:${t}` }),
     rateLimitOf: e => e instanceof RateLimit ? { retryAfter: 7 } : undefined,
+    isStockError: e => e instanceof BadStock,
     isCancelled: () => false,
     maxChecks: 20, batchSize: 3, batchDelay: () => 0,
     ...overrides,
@@ -84,6 +86,34 @@ describe("rollForStock", () => {
     expect((await roll()).kind).toBe("exhausted");
   });
 
+  it("doesn't hold an outage against the stocks being checked", async () => {
+    let down = true;
+    const { roll } = setup(market(5, []), { screen: async () => { if (down) throw new Error("502"); return 25; } });
+    for (let i = 0; i < 3; i++) expect((await roll()).kind).toBe("api-error");
+    down = false;
+    expect(await roll()).toMatchObject({ kind: "exhausted", stats: { checked: 5 } });
+  });
+
+  it("doesn't call it an outage when the last stocks have no data", async () => {
+    const { roll } = setup(market(4, []), { screen: async () => { throw new BadStock(); } });
+    expect((await roll()).kind).toBe("paused");
+    expect((await roll()).kind).toBe("exhausted");
+  });
+
+  it("gives up on a known match that never loads", async () => {
+    const { roll } = setup(market(3, [1]), { load: async () => { throw new Error("timeout"); } });
+    expect((await roll()).kind).toBe("paused");
+    expect((await roll()).kind).toBe("exhausted");
+  });
+
+  it("stops loading known matches when the provider is down", async () => {
+    const load = vi.fn(async () => { throw new Error("timeout"); });
+    const { roll, memory, options } = setup(market(20, []), { load });
+    options.pool.forEach(t => memory.recordPayback(t, 11));
+    expect((await roll()).kind).toBe("api-error");
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
   it("stops when cancelled", async () => {
     let cancelled = false;
     const { roll, memory } = setup(market(30, [0, 1, 2]), { isCancelled: () => cancelled, screen: async () => { cancelled = true; return 11; } });
@@ -149,6 +179,11 @@ describe("suggestBroaderFilters", () => {
     memory.recordPayback("A", 5);
     const s = await suggestBroaderFilters({ ...FILTERS, tupRange: ["8–9"] }, ["A"], memory, async () => []);
     expect(s).toEqual([]);
+  });
+
+  it("adds US exchanges to a London search instead of replacing it", async () => {
+    const s = await suggestBroaderFilters({ ...FILTERS, marketCap: [], sector: "", exchange: ["LSE"] }, ["A"], new DiceMemory(null), async () => ["A", "B"]);
+    expect(s.map(x => [x.label, x.filters.exchange])).toEqual([["Add US exchanges", ["LSE", "NYSE", "NASDAQ"]]]);
   });
 
   it("suggests nothing when no filters are set", async () => {

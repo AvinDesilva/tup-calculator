@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
-import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError } from "../lib/tickerSearch/api.ts";
+import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
   BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
 } from "./diceRoll.constants.ts";
@@ -133,8 +133,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   const setRollFilters = (filters: RollFilters) => {
     setActiveFilters(filters);
-    // Advice about the previous filters no longer applies
-    setDiceStatus(s => s?.kind === "rolling" ? s : null);
+    cancelDice(); // a roll or advice for the previous filters no longer applies
   };
 
   const clearResults = () => {
@@ -144,6 +143,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   /** Puts a looked-up stock on screen and returns its payback. */
   const showTicker = (t: string, data: TickerData): number | null => {
+    fmpPacer.spend(2); // search log and insider trades count towards the same server limit
     logSearch(t).catch(() => {});
 
     setGuruData(computeGuruData(data));
@@ -246,6 +246,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
           return { payback: paybackOf(data), data };
         },
         rateLimitOf: err => err instanceof RateLimitError ? { retryAfter: err.retryAfter } : undefined,
+        isStockError: err => err instanceof StockDataError,
         isCancelled,
         onProgress: stats => { if (!isCancelled()) setDiceStatus({ kind: "rolling", stats }); },
         maxChecks: MAX_CHECKS,
@@ -262,7 +263,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
           setIsFilterOpen(false);
           clearResults();
           showTicker(outcome.ticker, outcome.data);
-          setDiceStatus({ kind: "match", stats, recent: diceMemory.recentSeen(RECENT_ROLLS) });
+          setDiceStatus({ kind: "match", recent: diceMemory.recentSeen(RECENT_ROLLS) });
           break;
         case "paused":
         case "exhausted":
@@ -270,7 +271,8 @@ export function useTickerFetch(): UseTickerFetchReturn {
           const kind = outcome.kind;
           setDiceStatus({ kind, stats, suggestions: null });
           setRollingDice(false);
-          const suggestions = await suggestBroaderFilters(filters, pool, diceMemory, fetchFilteredPool);
+          const suggestions = await suggestBroaderFilters(filters, pool, diceMemory,
+            f => isCancelled() ? Promise.resolve([]) : fetchFilteredPool(f));
           if (!isCancelled()) setDiceStatus({ kind, stats, suggestions });
           return;
         }
