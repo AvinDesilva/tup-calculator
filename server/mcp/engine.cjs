@@ -158,10 +158,10 @@ var HOLD_PERIOD = {
   mature_growth: 5,
   mature_stable: 3,
   decline: 3
-}, LASTING_GROWTH = 0.2;
+}, LASTING_GROWTH = 0.3;
 function limitFastGrowth(initial, year, fade) {
   let lasting = Math.min(initial, LASTING_GROWTH);
-  return fade(lasting) + (initial - lasting) * Math.pow(0.5, year - 1);
+  return fade(lasting) + (year === 1 ? initial - lasting : 0);
 }
 var MIN_VDR = 0.02, BASE_FADE_FLOOR = 0.05;
 function vdrFactor(initial) {
@@ -244,25 +244,21 @@ function calcTUP(inp, mode, targetPriceOverride) {
     operatingMargin,
     dividendYield,
     ttmEPS
-  }, rows = [], cum = 0, eps = epsBase, payback = null;
-  for (let y = 1; y <= 30; y++) {
-    let yearGr;
-    if (growthOverrides && growthOverrides[y] !== void 0)
-      yearGr = growthOverrides[y] / 100;
-    else {
-      let fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth;
-      yearGr = decayMode === "none" ? grTerminal : limitFastGrowth(grTerminal - divBonus, y, (lasting) => fade(lasting + divBonus, y, vdrCtx));
+  }, fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth, accumulate = (limited) => {
+    let rows2 = [], cum = 0, eps = epsBase, payback2 = null;
+    for (let y = 1; y <= 30; y++) {
+      let yearGr;
+      growthOverrides && growthOverrides[y] !== void 0 ? yearGr = growthOverrides[y] / 100 : decayMode === "none" ? yearGr = grTerminal : limited ? yearGr = limitFastGrowth(grTerminal - divBonus, y, (lasting) => fade(lasting + divBonus, y, vdrCtx)) : yearGr = fade(grTerminal, y, vdrCtx), eps *= Math.max(0, 1 + yearGr);
+      let annual = y >= startYr ? eps : 0;
+      cum += annual, rows2.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) }), cum >= paybackTarget && !payback2 && (payback2 = y);
     }
-    eps *= Math.max(0, 1 + yearGr);
-    let annual = y >= startYr ? eps : 0;
-    cum += annual, rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) }), cum >= paybackTarget && !payback && (payback = y);
-  }
-  let tamWarning = rows.slice(0, 10).reduce((rev, r) => rev * Math.max(0, 1 + r.growthRate / 100), revenuePerShare * shares) > 5e12;
+    return { rows: rows2, payback: payback2 };
+  }, { rows, payback: limitedPayback } = accumulate(!0), payback = limitedPayback, growthLimit = decayMode !== "none" && grTerminal - divBonus > LASTING_GROWTH ? { paybackWithout: accumulate(!1).payback } : null, tamWarning = rows.slice(0, 10).reduce((rev, r) => rev * Math.max(0, 1 + r.growthRate / 100), revenuePerShare * shares) > 5e12;
   paybackNote && (payback = null);
   let fundamentalVerdict;
   !payback || payback > 30 ? fundamentalVerdict = "avoid" : payback <= threshold * 0.7 ? fundamentalVerdict = "strong_buy" : payback <= threshold * 0.9 ? fundamentalVerdict = "buy" : payback <= threshold * 1.2 ? fundamentalVerdict = "hold" : payback <= threshold * 1.5 ? fundamentalVerdict = "stretched" : fundamentalVerdict = "avoid";
   let verdict;
-  return fallingKnife && (fundamentalVerdict === "strong_buy" || fundamentalVerdict === "buy") ? verdict = "spec_buy" : fallingKnife ? verdict = "avoid" : verdict = fundamentalVerdict, { adjPrice, epsBase, gr, grY1, grY2, grTerminal, threshold, payback, paybackNote, rows, verdict, fallingKnife, tamWarning, startYr, sma200 };
+  return fallingKnife && (fundamentalVerdict === "strong_buy" || fundamentalVerdict === "buy") ? verdict = "spec_buy" : fallingKnife ? verdict = "avoid" : verdict = fundamentalVerdict, { adjPrice, epsBase, gr, grY1, grY2, grTerminal, threshold, payback, paybackNote, rows, verdict, fallingKnife, tamWarning, growthLimit, startYr, sma200 };
 }
 
 // src/lib/verdictCard/toInputState.ts

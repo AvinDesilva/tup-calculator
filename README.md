@@ -183,7 +183,7 @@ Fallback = median(YoY_1, …, YoY_n) × 100
 
 **Why anchor shifting?** A company like APP with EPS going from $0.10 (near-zero after a bad year) to $6.67 in 5 years produces a raw CAGR of 131% — massively inflated by the low-base anchor. Shifting to the nearest reasonable anchor ($0.45, 4 years back) yields 96% — still high, but grounded in a meaningful starting point. For turnaround companies like HIMS where most historical EPS is negative, the winsorized median captures directional momentum without the distortion.
 
-**±100% CAGR threshold:** A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of a near-zero starting EPS rather than sustainable growth. Growth that is high but real is slowed down in Step 05, where the part above 20% halves every year.
+**±100% CAGR threshold:** A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of a near-zero starting EPS rather than sustainable growth. Growth that is high but real is held to 30% after the first year in Step 05.
 
 ---
 
@@ -252,19 +252,20 @@ Total Compounding Rate = Blended Growth + Dividend Yield
 
 The 22.4% Total Compounding Rate is applied year-over-year to project EPS until the cumulative sum equals the Adjusted Price. The dividend yield is added after the average — not inside it — so it doesn't distort the EPS growth signal.
 
-#### Very Fast Growth Wears Off
+#### Limit on Very Fast Growth
 
-Hardly any company keeps growing earnings very fast: in a study of US companies from 1951 to 1998, only one in ten grew earnings per share by more than about 20% a year for ten years ([Chan, Karceski and Lakonishok, 2003](https://www.nber.org/papers/w8282)). So the part of earnings growth up to 20% follows the fade models below, and whatever is above 20% halves every year. Dividend yield isn't limited, and growth of 20% or less isn't affected.
+Hardly any company keeps growing earnings very fast: in a study of US companies from 1951 to 1998, only about one in ten grew earnings per share by more than 30% a year for five years ([Chan, Karceski and Lakonishok, 2003](https://www.nber.org/papers/w8282)). So the first year's growth counts in full, and after that no more than 30% a year is carried forward, following the fade models below. Dividend yield isn't limited, and earnings growth of 30% or less isn't affected.
 
 ```
-G(n) = Fade( min(G, 20%) + Dividend_Yield ) + max(G − 20%, 0) × ½^(n − 1)
+G(1) = G + Dividend_Yield
+G(n) = Fade( min(G, 30%) + Dividend_Yield )
 ```
 
-A High Growth company starting at 60% grows 60%, 40%, 30%, 20%, 12.5% over its first five years.
+A High Growth company starting at 60% grows 60%, 30%, 30%, 25%, 20%, 15% over its first six years. It is one rule for every company, so it is too strict for the few that keep growing faster, and it can't tell when earnings are at a cyclical peak. When it applies, the result shows what payback would be without it.
 
 #### Lifecycle Fade with Variable Decay Rate
 
-As an alternative to the default Fixed Friction model (a flat 5 points a year after the hold period), TUP offers a Lifecycle Fade model with a Variable Decay Rate (VDR) that scales with the initial growth rate. Here G is the part of growth that lasts: up to 20%, plus any dividend yield.
+As an alternative to the default Fixed Friction model (a flat 5 points a year after the hold period), TUP offers a Lifecycle Fade model with a Variable Decay Rate (VDR) that scales with the initial growth rate. Here G is the part of growth that lasts: up to 30%, plus any dividend yield.
 
 The company is classified into one of six lifecycle stages using a multi-factor approach inspired by Damodaran's corporate lifecycle framework. Rather than relying on revenue growth alone, classification considers revenue growth (3-year CAGR), profitability, operating margin level, and capital return policy (dividend yield as a maturity signal).
 
@@ -323,19 +324,19 @@ The base VDR is adjusted by additional signals that capture the quality and sust
 **Why these modifiers?** The lifecycle stage and initial growth magnitude capture the broad trajectory, but they miss qualitative differences between companies at the same stage. A "Mature Growth" company with 30% operating margins (wide moat) should decay slower than one with 4% margins (commodity business). Similarly, unprofitable companies with speculative growth estimates should fade faster, and dividend payers deserve a higher growth floor because their total shareholder return includes cash distributions that persist even as EPS growth slows.
 
 **Example A — Pre-Profit Start-Up** (70% initial, Start-Up, 3% margin, EPS < 0):
-- Base VDR: max(2%, 20% × 15%) = 3%
+- Base VDR: max(2%, 30% × 15%) = 4.5%
 - Margin modifier: 3% margin → 1.2×
 - Profitability modifier: EPS ≤ 0 → 1.25×
-- Adjusted VDR: 3% × 1.2 × 1.25 = 4.5%
+- Adjusted VDR: 4.5% × 1.2 × 1.25 = 6.75%
 - Floor: 5% (no dividend)
-- Year 1: 70% → Year 2: 45% → Year 3: 32.5% → Year 7 (hold ends): 20.8% → Year 8: 15.9% → Year 9: 11.2% → Year 10: 6.6% → **Year 11+: 5% floor**
+- Year 1: 70% → Years 2–7 (hold): 30% → Year 8: 23.25% → Year 9: 16.5% → Year 10: 9.75% → **Year 11+: 5% floor**
 
 **Example B — Young Growth Company** (35% initial, Young Growth, 25% margin):
-- Base VDR: max(2%, 20% × 15%) = 3%
+- Base VDR: max(2%, 30% × 15%) = 4.5%
 - Margin modifier: 25% margin → 0.8×
-- Adjusted VDR: 3% × 0.8 = 2.4%
+- Adjusted VDR: 4.5% × 0.8 = 3.6%
 - Floor: 5% (no dividend)
-- Year 1: 35% → Year 2: 27.5% → Year 3: 23.8% → Year 5 (hold ends): 20.9% → Year 6: 18.1% → Year 11: 5.6% → **Year 12+: 5% floor**
+- Year 1: 35% → Years 2–5 (hold): 30% → Year 6: 26.4% → Year 11: 8.4% → **Year 12+: 5% floor**
 
 **Example C — Mature Dividend Blue-Chip** (12% initial, Mature Growth, 30% margin, 3% yield):
 - Base VDR: max(2%, 12% × 10%) = 2%

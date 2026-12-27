@@ -345,7 +345,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           <CalloutBlock label="±100% CAGR Threshold">
             A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of
             a near-zero starting EPS rather than sustainable growth. Growth that is high but real is
-            slowed down in Step 05, where the part above 20% halves every year.
+            held to 30% after the first year in Step 05.
           </CalloutBlock>
         </section>
 
@@ -506,21 +506,27 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             </div>
           </div>
 
-          <SubHead>Very Fast Growth Wears Off</SubHead>
+          <SubHead>Limit on Very Fast Growth</SubHead>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             Hardly any company keeps growing earnings very fast. In a study of US companies from 1951 to
-            1998, only one in ten grew earnings per share by more than about 20% a year for ten years. So
-            TUP splits earnings growth in two: the part up to 20% follows the fade models below, and{" "}
-            <strong style={{ color: C.text1 }}>whatever is above 20% halves every year</strong>. Dividend
-            yield isn&apos;t limited. Growth of 20% or less isn&apos;t affected.
+            1998, only about one in ten grew earnings per share by more than 30% a year for five years. So
+            TUP counts the first year&apos;s growth in full, and after that carries forward{" "}
+            <strong style={{ color: C.text1 }}>no more than 30% a year</strong>, which then follows the fade
+            models below. Dividend yield isn&apos;t limited, and earnings growth of 30% or less isn&apos;t affected.
           </p>
           <FormulaBlock label="Growth in Year n">
-            G(n) = Fade( min(G, 20%) + Dividend_Yield ) + max(G − 20%, 0) × ½<sup style={{ fontSize: "11px" }}>n − 1</sup>
+            G(1) = G + Dividend_Yield<br />
+            G(n) = Fade( min(G, 30%) + Dividend_Yield )
           </FormulaBlock>
           <CalloutBlock label="Example — 60% Growth, High Growth Stage">
-            Growth runs 60%, 40%, 30%, 20%, 12.5% over the first five years. The first 20 points hold for
-            three years and then lose 5 points a year; the other 40 go 40, 20, 10, 5, 2.5. Source: Chan,
-            Karceski and Lakonishok, &ldquo;The Level and Persistence of Growth Rates&rdquo; (2003).
+            Growth runs 60%, 30%, 30%, 25%, 20%, 15% over the first six years. Source: Chan, Karceski and
+            Lakonishok, &ldquo;The Level and Persistence of Growth Rates&rdquo; (2003).
+          </CalloutBlock>
+          <CalloutBlock label="What This Limit Can't Do">
+            It is one rule for every company, based on how companies have grown in the past. It will be too
+            strict for the few that keep growing faster, and too generous for most of the others: nine in
+            ten don&apos;t reach 30% for five years. It also can&apos;t tell when earnings are at a cyclical
+            peak. When the limit applies, the result shows what payback would be without it.
           </CalloutBlock>
 
           <SubHead>Fixed Friction (FF) — Default Decay Model</SubHead>
@@ -579,7 +585,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             As an alternative to Fixed Friction, TUP offers a <strong style={{ color: C.text1 }}>Lifecycle Fade</strong> model
             with a <strong style={{ color: C.text1 }}>Variable Decay Rate (VDR)</strong> that scales
-            with the initial growth rate. Here G is the part of growth that lasts: up to 20%, plus any dividend yield.
+            with the initial growth rate. Here G is the part of growth that lasts: up to 30%, plus any dividend yield.
           </p>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             The company is classified into one of six lifecycle stages using a multi-factor approach
@@ -692,16 +698,16 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               <SubHead>Example A — Pre-Profit Start-Up (70% initial, Start-Up, 3% margin, EPS &lt; 0)</SubHead>
             </div>
             {[
-              ["Base VDR",                  "max(2%, 20% × 15%) = 3%",    false],
+              ["Base VDR",                  "max(2%, 30% × 15%) = 4.5%",    false],
               ["Margin modifier",           "3% margin → 1.2×",           false],
               ["Profitability modifier",    "EPS ≤ 0 → 1.25×",            false],
-              ["Adjusted VDR",              "3% × 1.2 × 1.25 = 4.5%",     false],
+              ["Adjusted VDR",              "4.5% × 1.2 × 1.25 = 6.75%",     false],
               ["Floor",                     "5% (no dividend)",            false],
-              ["Years 1–3",                 "70%, 45%, 32.5%",             false],
-              ["Year 7 (hold ends)",        "20% + 0.8% = 20.8%",          false],
-              ["Year 8",                    "15.5% + 0.4% = 15.9%",        false],
-              ["Year 9",                    "11% + 0.2% = 11.2%",          false],
-              ["Year 10",                   "6.5% + 0.1% = 6.6%",          false],
+              ["Year 1",                    "70%",                         false],
+              ["Years 2–7 (hold)",          "30%",                         false],
+              ["Year 8",                    "30% − 6.75% = 23.25%",        false],
+              ["Year 9",                    "23.25% − 6.75% = 16.5%",      false],
+              ["Year 10",                   "16.5% − 6.75% = 9.75%",       false],
               ["Year 11+",                  "5% floor",                    true],
             ].map(([label, val, highlight]) => (
               <div key={label as string} style={{
@@ -722,16 +728,16 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               <SubHead>Example B — Young Growth Company (35% initial, Young Growth, 25% margin)</SubHead>
             </div>
             {[
-              ["Base VDR",                  "max(2%, 20% × 15%) = 3%",  false],
+              ["Base VDR",                  "max(2%, 30% × 15%) = 4.5%",  false],
               ["Margin modifier",           "25% margin → 0.8×",           false],
               ["Profitability modifier",    "EPS > 0 → 1.0×",              false],
-              ["Adjusted VDR",              "3% × 0.8 = 2.4%",          false],
+              ["Adjusted VDR",              "4.5% × 0.8 = 3.6%",          false],
               ["Floor",                     "5% (no dividend)",             false],
-              ["Years 1–3",                 "35%, 27.5%, 23.8%",            false],
-              ["Year 5 (hold ends)",        "20% + 0.9% = 20.9%",           false],
-              ["Year 6",                    "17.6% + 0.5% = 18.1%",         false],
-              ["Year 7",                    "15.2% + 0.2% = 15.4%",         false],
-              ["Year 11",                   "5.6%",                         false],
+              ["Year 1",                    "35%",                          false],
+              ["Years 2–5 (hold)",          "30%",                          false],
+              ["Year 6",                    "30% − 3.6% = 26.4%",           false],
+              ["Year 7",                    "26.4% − 3.6% = 22.8%",         false],
+              ["Year 11",                   "8.4%",                         false],
               ["Year 12+",                  "5% floor",                     true],
             ].map(([label, val, highlight]) => (
               <div key={label as string} style={{

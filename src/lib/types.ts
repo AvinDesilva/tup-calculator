@@ -81,6 +81,8 @@ export interface TUPResult {
   verdict: VerdictKey;
   fallingKnife: boolean;
   tamWarning: boolean;
+  /** Set when very fast growth was held back: the payback it would have had otherwise. */
+  growthLimit: { paybackWithout: number | null } | null;
   startYr: number;
   sma200: number;
 }

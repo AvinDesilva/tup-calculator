@@ -1,6 +1,6 @@
 import { SAFETY_CAP, STD_THRESHOLD, PP_THRESHOLD, DEEP_DISCOUNT_FACTOR, FAIR_PRICE_FACTOR } from "../constants.ts";
 import type { InputState, Mode, TUPResult, TUPRow, VerdictKey } from "../types.ts";
-import { fadedGrowth, fixedFrictionGrowth, limitFastGrowth, type VDRContext } from "../companyScorecard/vdr.ts";
+import { fadedGrowth, fixedFrictionGrowth, limitFastGrowth, LASTING_GROWTH, type VDRContext } from "../companyScorecard/vdr.ts";
 
 /** What the adjusted price adds to the share price for debt, less cash. */
 export function netDebtPerShare(inp: Pick<InputState, "debt" | "cash" | "shares" | "isFinancial">): number {
@@ -94,24 +94,31 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
   };
 
   // Year-by-year accumulation with variable growth rates + lifecycle fade
-  const rows: TUPRow[] = [];
-  let cum = 0, eps = epsBase, payback: number | null = null;
-  for (let y = 1; y <= SAFETY_CAP; y++) {
-    let yearGr: number;
-    if (growthOverrides && growthOverrides[y] !== undefined) {
-      yearGr = growthOverrides[y] / 100;
-    } else {
-      const fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth;
+  const fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth;
+  const accumulate = (limited: boolean) => {
+    const rows: TUPRow[] = [];
+    let cum = 0, eps = epsBase, payback: number | null = null;
+    for (let y = 1; y <= SAFETY_CAP; y++) {
+      let yearGr: number;
+      if (growthOverrides && growthOverrides[y] !== undefined) yearGr = growthOverrides[y] / 100;
+      else if (decayMode === "none") yearGr = grTerminal;
+      else if (!limited) yearGr = fade(grTerminal, y, vdrCtx);
       // The limit is on earnings growth, so the dividend yield is added to the part that lasts
-      yearGr = decayMode === "none" ? grTerminal
-             : limitFastGrowth(grTerminal - divBonus, y, lasting => fade(lasting + divBonus, y, vdrCtx));
+      else yearGr = limitFastGrowth(grTerminal - divBonus, y, lasting => fade(lasting + divBonus, y, vdrCtx));
+
+      eps *= Math.max(0, 1 + yearGr); // earnings can shrink to nothing, not flip sign
+      const annual = y >= startYr ? eps : 0;
+      cum += annual;
+      rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) });
+      if (cum >= paybackTarget && !payback) payback = y;
     }
-    eps *= Math.max(0, 1 + yearGr); // earnings can shrink to nothing, not flip sign
-    const annual = y >= startYr ? eps : 0;
-    cum += annual;
-    rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) });
-    if (cum >= paybackTarget && !payback) payback = y;
-  }
+    return { rows, payback };
+  };
+  const { rows, payback: limitedPayback } = accumulate(true);
+  let payback = limitedPayback;
+
+  const isLimited = decayMode !== "none" && grTerminal - divBonus > LASTING_GROWTH;
+  const growthLimit = isLimited ? { paybackWithout: accumulate(false).payback } : null;
 
   const impliedRev10 = rows.slice(0, 10).reduce((rev, r) => rev * Math.max(0, 1 + r.growthRate / 100), revenuePerShare * shares);
   const tamWarning   = impliedRev10 > 5e12;
@@ -138,5 +145,5 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
     verdict = fundamentalVerdict;
   }
 
-  return { adjPrice, epsBase, gr, grY1, grY2, grTerminal, threshold, payback, paybackNote, rows, verdict, fallingKnife, tamWarning, startYr, sma200 };
+  return { adjPrice, epsBase, gr, grY1, grY2, grTerminal, threshold, payback, paybackNote, rows, verdict, fallingKnife, tamWarning, growthLimit, startYr, sma200 };
 }
