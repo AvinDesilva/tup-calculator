@@ -261,7 +261,7 @@ G(1) = G + Dividend_Yield
 G(n) = Fade( min(G, 30%) + Dividend_Yield )
 ```
 
-A High Growth company starting at 60% grows 60%, 30%, 30%, 25%, 20%, 15% over its first six years. It is one rule for every company, so it is too strict for the few that keep growing faster, and it can't tell when earnings are at a cyclical peak. When it applies, the result shows what payback would be without it.
+A High Growth company starting at 60% grows 60%, 30%, 30%, 25%, 20%, 15% over its first six years. It is one rule for every company, so it is too strict for the few that keep growing faster, and it can't tell when earnings are at a cyclical peak. When it applies, a footnote under the year-by-year breakdown shows what payback would be without it.
 
 #### Lifecycle Fade with Variable Decay Rate
 

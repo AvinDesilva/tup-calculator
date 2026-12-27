@@ -2,7 +2,7 @@ import { Table } from "../../Table";
 import type { YearByYearBreakdownProps } from "./YearByYearBreakdown.types.ts";
 
 export function YearByYearBreakdown({
-  decayMode, onDecayModeToggle, result, growthOverrides, onGrowthChange,
+  decayMode, onDecayModeToggle, result, growthOverrides, onGrowthChange, onShowGrowthLimit,
 }: YearByYearBreakdownProps) {
   return (
     <div>
@@ -28,6 +28,16 @@ export function YearByYearBreakdown({
         </div>
       </div>
       <Table result={result} growthOverrides={growthOverrides} onGrowthChange={onGrowthChange} />
+      {result?.growthLimit && !result.paybackNote && (
+        <p style={{ fontSize: "11px", color: "#888888", lineHeight: 1.6, margin: 0, padding: "12px" }}>
+          Earnings growth is held to 30% a year after year 1. Without this limit, payback would
+          be {result.growthLimit.paybackWithout ?? "30+"} years.{" "}
+          <button onClick={onShowGrowthLimit} style={{
+            background: "none", border: "none", padding: "4px 0", font: "inherit",
+            color: "#C4A06E", textDecoration: "underline", cursor: "pointer",
+          }}>Why there&apos;s a limit</button>
+        </p>
+      )}
     </div>
   );
 }

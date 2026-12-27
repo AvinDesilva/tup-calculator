@@ -61,6 +61,7 @@ export default function App() {
   const { incrementSearchCount, shouldShowPrompt, dismissPrompt } = useSearchCount();
 
   const [showMethodology, setShowMethodology] = useState(false);
+  const [methodologySection, setMethodologySection] = useState<string>();
   const [showIntegration, setShowIntegration] = useState(false);
   const [showWatchlist, setShowWatchlist] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
@@ -166,7 +167,7 @@ export default function App() {
     setPriceMode(m => m === "adj" ? "listed" : "adj");
   }, []);
 
-  if (showMethodology) return <MethodologyPage onBack={() => setShowMethodology(false)} />;
+  if (showMethodology) return <MethodologyPage openAt={methodologySection} onBack={() => { setShowMethodology(false); setMethodologySection(undefined); }} />;
   if (showIntegration) return <IntegrationGuide onBack={() => setShowIntegration(false)} />;
 
   if (showWatchlist) return (
@@ -376,6 +377,7 @@ export default function App() {
               onDecayModeToggle={(mode) => setInp(p => ({ ...p, decayMode: p.decayMode === mode ? "none" : mode }))}
               result={result}
               growthOverrides={inp.growthOverrides}
+              onShowGrowthLimit={() => { setMethodologySection("growth-limit"); setShowMethodology(true); setIsFilterOpen(false); }}
               onGrowthChange={(year, val) => {
                 setInp(p => {
                   const overrides = { ...p.growthOverrides };

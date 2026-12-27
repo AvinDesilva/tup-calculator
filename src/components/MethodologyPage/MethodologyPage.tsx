@@ -16,7 +16,7 @@ const NAV_ITEMS = [
   { id: "section-06", label: "06 — Roll the TUP Dice" },
 ];
 
-export function MethodologyPage({ onBack }: MethodologyPageProps) {
+export function MethodologyPage({ onBack, openAt }: MethodologyPageProps) {
   const [activeSection, setActiveSection] = useState("overview");
   const [tocOpen, setTocOpen] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -41,6 +41,10 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
     return () => observerRef.current?.disconnect();
   }, []);
 
+
+  useEffect(() => {
+    if (openAt) document.getElementById(openAt)?.scrollIntoView();
+  }, [openAt]);
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -506,7 +510,9 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             </div>
           </div>
 
-          <SubHead>Limit on Very Fast Growth</SubHead>
+          <div id="growth-limit" style={{ scrollMarginTop: "120px" }}>
+            <SubHead>Limit on Very Fast Growth</SubHead>
+          </div>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             Hardly any company keeps growing earnings very fast. In a study of US companies from 1951 to
             1998, only about one in ten grew earnings per share by more than 30% a year for five years. So
@@ -526,7 +532,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             It is one rule for every company, based on how companies have grown in the past. It will be too
             strict for the few that keep growing faster, and too generous for most of the others: nine in
             ten don&apos;t reach 30% for five years. It also can&apos;t tell when earnings are at a cyclical
-            peak. When the limit applies, the result shows what payback would be without it.
+            peak. When the limit applies, a footnote under the year-by-year breakdown shows what payback would be without it.
           </CalloutBlock>
 
           <SubHead>Fixed Friction (FF) — Default Decay Model</SubHead>
