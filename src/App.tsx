@@ -132,6 +132,9 @@ export default function App() {
     roll();
   };
 
+  // Without a company there are no figures to show, only the error
+  const showResults = hasSearched && !(error && !company && !loading);
+
   const diceStatusPanel = diceStatus && (
     <DiceStatus
       status={diceStatus}
@@ -212,7 +215,7 @@ export default function App() {
         <div className="sr-only" aria-live="polite">
           {loading ? "Loading stock data..." : ""}
           {error ? `Error: ${error}` : ""}
-          {result && company ? `${company}: ${result.paybackNote ? "N/A — unable to calculate payback" : `${result.payback || "30+"} year payback`}` : ""}
+          {result && company && !loading ? `${company}: ${result.paybackNote ? "N/A — unable to calculate payback" : `${result.payback || "30+"} year payback`}` : ""}
         </div>
 
         <Masthead
@@ -303,7 +306,7 @@ export default function App() {
         {/* A match scrolls with the page so the sticky bar stays small */}
         {hasSearched && diceStatus?.kind === "match" && diceStatusPanel}
 
-        {hasSearched && activeTab === "analysis" && (
+        {showResults && activeTab === "analysis" && (
           <>
           <div className="rsp-main-grid" style={{ display: "grid", gridTemplateColumns: "clamp(400px, 38vw, 560px) 2px 1fr", gridTemplateRows: "auto 2px auto auto", gap: "0", alignItems: "start", paddingTop: "12px" }}>
 
@@ -412,7 +415,7 @@ export default function App() {
           </>
         )}
 
-        {hasSearched && activeTab === "metrics" && (
+        {showResults && activeTab === "metrics" && (
           <div style={{ animation: "fadeInUp 0.5s 0.1s ease both", paddingTop: "12px", paddingBottom: "28px" }}>
             <ValuationContext
               strongBuyPrice={displayStrongBuyPrice}
@@ -434,7 +437,7 @@ export default function App() {
           </div>
         )}
 
-        {hasSearched && activeTab === "profile" && (
+        {showResults && activeTab === "profile" && (
           <div style={{ animation: "fadeInUp 0.5s 0.1s ease both", paddingTop: "16px", paddingBottom: "28px" }}>
             {company ? (
               <>
@@ -461,7 +464,7 @@ export default function App() {
           </div>
         )}
 
-        {hasSearched && activeTab === "logic" && (
+        {showResults && activeTab === "logic" && (
           <div className="rsp-data-sections-wrap" style={{ animation: "fadeInUp 0.5s 0.1s ease both" }}>
             <DataSections
               inp={inp}

@@ -215,6 +215,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
       log(`✕ Error: ${msg}`);
       if (e instanceof RateLimitError) setRetryAfter(e.retryAfter);
       setError(msg);
+      setCompany(""); // don't leave the previous stock's figures under this ticker
     }
     setLoading(false);
     return paybackResult;
