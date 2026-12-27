@@ -362,14 +362,16 @@ Additional context is shown alongside the verdict: Peter Lynch PEG score, DCF de
 
 ### 07. Roll the TUP Dice (Random Stock Discovery)
 
-The Roll Dice feature selects a random publicly traded stock, fetches its financial data, and runs the TUP calculation automatically. It draws from the full universe of VTI-held equities — roughly 3,000+ US-listed stocks — filtering out ETFs, funds, and non-equity instruments.
+The Roll Dice feature selects a random publicly traded stock, fetches its financial data, and runs the TUP calculation automatically. It draws from every actively traded company on the NYSE, NASDAQ, and AMEX — roughly 5,500 — filtering out ETFs, funds, and preferred shares.
 
-Each roll attempts up to 20 candidates, validating that the stock produces a meaningful TUP payback between 5 and 20 years. Stocks outside this range are skipped to prevent the dice from landing on companies with broken data, negative earnings, or unrealistically short/long payback periods.
+Each roll checks up to 15 unchecked companies in random order and stops at the first one whose TUP payback is in your selected range (5–17 years when no range is selected). Companies without a valid payback are skipped. The dice remember what they have checked for a day and what they have shown you for a week, so they don't repeat a stock and the next roll continues where the last one stopped.
+
+When a roll finds nothing, you can keep looking or tap a suggestion that widens one of your filters. Filters are never loosened on their own.
 
 **Filter Settings:** Click the settings icon next to the Roll Dice button to reveal the filter bar. Filters narrow the random pool so you can target specific types of companies:
 
 - **Market Cap** — Micro (<$300M), Small ($300M–$2B), Mid ($2B–$10B), or Large (>$10B)
-- **Exchange** — NYSE (includes AMEX), NASDAQ, OTC, LSE (London), or TSX (Toronto)
+- **Exchange** — NYSE (includes AMEX), NASDAQ, LSE (UK companies in London), or TSX (Canadian companies in Toronto, includes TSXV)
 - **Sector** — Filter by GICS sector (Technology, Healthcare, Financial Services, etc.)
 - **ETF** — Replace the default VTI universe with any ETF's holdings (e.g. SPY, QQQ, ARKK)
 

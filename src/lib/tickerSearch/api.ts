@@ -1,8 +1,10 @@
 import { ADR_RATIO_TABLE, ADR_EPS_RATIO, ADR_FINANCIALS_CCY, COUNTRY_CCY, EXCHANGE_CCY, FALLBACK_FX, MKTCAP_RANGES } from "../constants.ts";
+import { PACE_BURST, PACE_PER_SECOND } from "../../hooks/diceRoll.constants.ts";
+import { RequestPacer } from "../diceRoll/pacer.ts";
 import { f, fB } from "../utils.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
-  TickerData, HistoricalPricePoint, LifecycleStage, RollFilters,
+  TickerData, HistoricalPricePoint, RollFilters, ExchangeFilter,
   FMPProfile, FMPQuote, FMPBalanceSheet, FMPIncomeStatement,
   FMPEstimate, FMPDividend, FMPDividendHistory,
   FMPCashFlow, EpsGrowthPoint,
@@ -19,6 +21,7 @@ export interface SearchResult {
 
 export async function searchTickers(query: string): Promise<SearchResult[]> {
   try {
+    fmpPacer.spend(1);
     const res = await fetch(`/api/search?query=${encodeURIComponent(query)}&limit=10`);
     if (!res.ok) return [];
     return (await res.json()) as SearchResult[];
@@ -29,62 +32,66 @@ export async function searchTickers(query: string): Promise<SearchResult[]> {
 
 // ─── Dice-roll stock pool (company-screener) ─────────────────────────────────
 
-const _screenedCache: Record<string, string[]> = {};
+interface ScreenerRow {
+  symbol: string;
+  marketCap?: number;
+  isEtf?: boolean;
+  isFund?: boolean;
+}
+
+// The screener returns at most 5,000 rows, largest companies first. Asking for
+// one exchange at a time keeps every exchange under that cap; a single
+// worldwide query silently drops thousands of smaller companies.
+const US_SCREENS = ["exchange=NYSE", "exchange=NASDAQ", "exchange=AMEX"];
+const EXCHANGE_SCREENS: Record<ExchangeFilter, string[]> = {
+  NYSE:   ["exchange=NYSE", "exchange=AMEX"],
+  NASDAQ: ["exchange=NASDAQ"],
+  // Home-country only: London and Toronto also carry thousands of secondary
+  // listings of foreign companies whose market caps are in other currencies.
+  LSE:    ["exchange=LSE&country=GB"],
+  TSX:    ["exchange=TSX&country=CA", "exchange=TSXV&country=CA"],
+};
+
+// Preferred shares (TRTN-PA, SHK-P.V) carry the whole company's earnings
+// against a sliver of its market cap, so their payback is meaningless.
+const PREFERRED_SHARE = /-P[A-Z]?(\.|$)/;
+
+const _poolCache = new Map<string, string[]>();
 
 export async function fetchFilteredPool(filters: RollFilters): Promise<string[]> {
-  const cacheKey = `${filters.sector}|${filters.exchange.sort().join(",")}|${filters.marketCap.sort().join(",")}|${filters.indexEtf}`;
-  if (_screenedCache[cacheKey]) return _screenedCache[cacheKey];
+  const { sector, exchange, marketCap } = filters;
+  const cacheKey = [sector, [...exchange].sort().join(","), [...marketCap].sort().join(",")].join("|");
+  const cached = _poolCache.get(cacheKey);
+  if (cached) return cached;
 
-  // Build FMP company-screener query params (stable API replacement for legacy stock-screener)
-  const params: string[] = ["isActivelyTrading=true", "limit=5000"];
-  if (filters.sector) params.push(`sector=${encodeURIComponent(filters.sector)}`);
-  if (filters.marketCap.length > 0) {
-    // Compute widest range across selected tiers for the API query
-    const ranges = filters.marketCap.map(t => MKTCAP_RANGES[t]);
-    const minVal = Math.min(...ranges.map(r => r.min));
-    const maxVal = Math.max(...ranges.map(r => r.max));
-    if (minVal > 0) params.push(`marketCapMoreThan=${minVal}`);
-    if (maxVal < Infinity) params.push(`marketCapLowerThan=${maxVal}`);
+  const params = ["isActivelyTrading=true", "isEtf=false", "isFund=false", "limit=5000"];
+  if (sector) params.push(`sector=${encodeURIComponent(sector)}`);
+  const tiers = marketCap.map(t => MKTCAP_RANGES[t]);
+  if (tiers.length > 0) {
+    // Widest range across the selected tiers; gaps are filtered out below
+    const min = Math.min(...tiers.map(r => r.min));
+    const max = Math.max(...tiers.map(r => r.max));
+    if (min > 0) params.push(`marketCapMoreThan=${min}`);
+    if (max < Infinity) params.push(`marketCapLowerThan=${max}`);
   }
 
-  const results = await fetchFMP<Array<{ symbol: string; exchangeShortName?: string; marketCap?: number; isEtf?: boolean; isFund?: boolean }>>(
-    `company-screener?${params.join("&")}`
+  const screens = exchange.length > 0 ? exchange.flatMap(e => EXCHANGE_SCREENS[e]) : US_SCREENS;
+  const responses = await Promise.all(
+    screens.map(s => fetchFMP<ScreenerRow[]>(`company-screener?${params.join("&")}&${s}`))
   );
 
-  const symbols = (results || [])
-    .filter(r => {
-      if (!r.symbol || r.symbol.includes(".")) return false;
-      // Exclude ETFs and funds
-      if (r.isEtf || r.isFund) return false;
-      const ex = (r.exchangeShortName || "").toUpperCase();
-      // Exchange filter — empty array = NYSE+NASDAQ default (VTI-like universe)
-      const sel = filters.exchange;
-      if (!sel.length) {
-        if (ex !== "NYSE" && ex !== "NASDAQ" && ex !== "AMEX" && ex !== "NYSEAMERICAN") return false;
-      } else {
-        const match = sel.some(f => {
-          if (f === "NYSE") return ex === "NYSE" || ex === "AMEX" || ex === "NYSEAMERICAN";
-          if (f === "NASDAQ") return ex === "NASDAQ";
-          if (f === "LSE") return ex === "LSE";
-          if (f === "TSX") return ex === "TSX" || ex === "TSXV";
-          return false;
-        });
-        if (!match) return false;
-      }
-      // Market cap precise filter (handles non-contiguous multi-select like Micro+Large)
-      if (filters.marketCap.length > 1 && r.marketCap != null) {
-        const inTier = filters.marketCap.some(t => {
-          const rng = MKTCAP_RANGES[t];
-          return r.marketCap! >= rng.min && r.marketCap! < rng.max;
-        });
-        if (!inTier) return false;
-      }
-      return true;
-    })
-    .map(r => r.symbol.toUpperCase());
+  const symbols = new Set<string>();
+  for (const r of responses.flatMap(rows => rows ?? [])) {
+    if (!r.symbol || r.isEtf || r.isFund || PREFERRED_SHARE.test(r.symbol)) continue;
+    // Handles non-contiguous multi-select like Micro + Large
+    const cap = r.marketCap;
+    if (tiers.length > 1 && cap != null && !tiers.some(t => cap >= t.min && cap < t.max)) continue;
+    symbols.add(r.symbol.toUpperCase());
+  }
 
-  _screenedCache[cacheKey] = symbols;
-  return symbols;
+  const pool = [...symbols];
+  _poolCache.set(cacheKey, pool);
+  return pool;
 }
 
 // ─── Low-level HTTP wrapper ───────────────────────────────────────────────────
@@ -102,6 +109,9 @@ export class RateLimitError extends Error {
   }
 }
 
+/** The provider answered, but has no usable data for this one stock. */
+export class StockDataError extends Error {}
+
 function parseRetryAfter(res: Response, body: string): number | null {
   const header = res.headers.get("Retry-After");
   if (header) {
@@ -115,7 +125,11 @@ function parseRetryAfter(res: Response, body: string): number | null {
   return null;
 }
 
+/** Counts every market-data request so dice rolls can pace themselves. */
+export const fmpPacer = new RequestPacer(PACE_BURST, PACE_PER_SECOND);
+
 export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
+  fmpPacer.spend(1);
   const res = await fetch(`/api/fmp/${endpoint}`);
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
@@ -123,7 +137,8 @@ export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
     if (res.status === 429) throw new RateLimitError(parseRetryAfter(res, body));
     if (res.status === 404) { console.warn(`[fetchFMP] 404 /${endpoint}`); }
     else { console.error(`[fetchFMP] FAIL ${res.status} /${endpoint}`, body); }
-    throw new Error(`Unable to fetch market data (HTTP ${res.status}: ${endpoint.split("?")[0]}). Please try again.`);
+    const ErrorType = [402, 403, 404].includes(res.status) ? StockDataError : Error;
+    throw new ErrorType(`Unable to fetch market data (HTTP ${res.status}: ${endpoint.split("?")[0]}). Please try again.`);
   }
   return res.json() as T;
 }
@@ -303,192 +318,59 @@ export function resolveDividendYield(args: {
   return { dividendYield, divNote, unavailable: false };
 }
 
-// ─── Quick data fetch (4 endpoints — for dice roll validation) ────────────────
+// ─── Dice-roll screening ─────────────────────────────────────────────────────
 
-export interface QuickTickerData {
-  marketCap: number;
-  sector: string;
-  exchange: string;
-  debt: number;
-  cash: number;
-  shares: number;
-  ttmEPS: number;
-  forwardEPS: number;
-  historicalGrowth5yr: number;
-  analystGrowth: number;
-  fwdGrowthY1: number;
-  fwdGrowthY2: number | null;
-  fwdCAGR: number | null;
-  revenuePerShare: number;
-  targetMargin: number;
-  inceptionGrowth: number;
-  breakEvenYear: number;
-  currentPrice: number;
-  sma200: number;
-  dividendYield: number;
-  operatingMargin: number | null;
-  lifecycleStage: LifecycleStage | null;
+const INCOME_LIMIT = 12; // 11 data points for a true 10-year CAGR
+
+function fetchIncome(t: string) {
+  return fetchFMP<FMPIncomeStatement[]>(`income-statement?symbol=${t}&limit=${INCOME_LIMIT}`);
+}
+
+function fetchEstimates(t: string) {
+  return fetchFMP<FMPEstimate[]>(`analyst-estimates?symbol=${t}&period=annual&limit=5`);
 }
 
 /**
- * Lightweight fetch — only 4 FMP endpoints (profile, quote, balance-sheet, income).
- * Returns enough data to build an InputState and run calcTUP for screening.
+ * The data calcTUP needs, computed by the same code as the full lookup so a
+ * screened payback is the payback the user will see. Returns null, after only
+ * two requests, for companies with neither trailing nor expected earnings:
+ * those can never pay back.
  */
-export async function lookupTickerQuick(ticker: string): Promise<QuickTickerData> {
+export async function lookupTickerForScreen(ticker: string): Promise<TickerData | null> {
   const t = ticker.trim().toUpperCase();
-
-  const [profile, quote, balanceSheet, income] = await Promise.all([
-    fetchFMP<FMPProfile[]>(`profile?symbol=${t}`),
-    fetchFMP<FMPQuote[]>(`quote?symbol=${t}`),
-    fetchFMP<FMPBalanceSheet[]>(`balance-sheet-statement?symbol=${t}&limit=2`),
-    fetchFMP<FMPIncomeStatement[]>(`income-statement?symbol=${t}&limit=5`),
+  const [income, estimates] = await Promise.all([
+    fetchIncome(t),
+    fetchEstimates(t).catch(e => {
+      // A passing server error must not be remembered as "no earnings expected"
+      if (!(e instanceof StockDataError)) throw e;
+      return [] as FMPEstimate[];
+    }),
   ]);
 
-  if (!profile?.[0] || !quote?.[0]) throw new Error("Ticker not found.");
+  const latest = income?.[0];
+  const hasEarnings = latest != null && sanitizedNetIncome(latest, 1) > 0;
+  const expectsEarnings = (estimates ?? []).some(e => (e.epsAvg ?? 0) > 0);
+  if (!hasEarnings && !expectsEarnings) return null;
 
-  const p   = profile[0];
-  const q   = quote[0];
-  const bs  = balanceSheet?.[0] ?? ({} as FMPBalanceSheet);
-  const inc = income ?? [];
-
-  // ── Minimal FX handling ──────────────────────────────────────────────────
-  const exchange          = (p.exchangeShortName || p.exchange || "").toUpperCase();
-  const priceCurrency     = EXCHANGE_CCY[exchange] || p.currency || "USD";
-  // ADR override: FMP may report "USD" for NYSE-listed ADRs, but financials
-  // are in the home currency (e.g. TSM balance sheet is TWD).
-  let financialsCurrency = ADR_FINANCIALS_CCY[t] || inc[0]?.reportingCurrency || p.currency || "USD";
-
-  const mktCapVal = p.mktCap || q.marketCap || 0;
-
-  // Generic ADR currency inference: FMP sometimes reports "USD" for US-listed
-  // ADRs whose financials are in a foreign currency (e.g. TAK → JPY).
-  // When the reported currencies match but the company's home country implies
-  // otherwise, use a magnitude check to confirm conversion is needed.
-  if (financialsCurrency === priceCurrency && !ADR_FINANCIALS_CCY[t] && p.country) {
-    const impliedCcy = COUNTRY_CCY[p.country];
-    if (impliedCcy && impliedCcy !== priceCurrency) {
-      const rawDebt = bs.totalDebt || bs.longTermDebt || 0;
-      const rawCash = bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0;
-      // Values >50× market cap are impossible in USD — confirms foreign currency.
-      if (mktCapVal > 0 && (rawDebt > mktCapVal * 50 || rawCash > mktCapVal * 50)) {
-        financialsCurrency = impliedCcy;
-      }
-    }
-  }
-
-  let fxRate = 1;
-  if (priceCurrency !== financialsCurrency) {
-    const fxKey = `${financialsCurrency}${priceCurrency}`;
-    const fallback = FALLBACK_FX[fxKey];
-    if (fallback) fxRate = fallback;
-  }
-
-  // ── Core fields ──────────────────────────────────────────────────────────
-  const sharesOut    = q.sharesOutstanding || inc[0]?.weightedAverageShsOut || 1;
-  const totalDebt    = (bs.totalDebt || bs.longTermDebt || 0) * fxRate;
-  const totalCash    = (bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0) * fxRate;
-
-  const price        = q.price || p.price || 0;
-  const adrShares    = deriveShares(t, mktCapVal, price, sharesOut);
-  const rawNetIncome = inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0;
-  const ttmEPS       = adrShares > 0 ? (rawNetIncome * fxRate) / adrShares : 0;
-
-  const latestRevenue  = (inc[0]?.revenue || 0) * fxRate;
-  const revenuePerShare = adrShares > 0 ? latestRevenue / adrShares : 0;
-
-  // Forward EPS: simple estimate (no analyst data)
-  const forwardEPS = ttmEPS > 0 ? ttmEPS * 1.1 : 0;
-
-  // ── Historical growth — net income CAGR ──────────────────────────────────
-  const niHistory = inc.map(y => sanitizedNetIncome(y, sharesOut) * fxRate);
-  let avgHistGrowth5yr = 10;
-  if (niHistory.length >= 2 && niHistory[0] > 0) {
-    const maxIdx = Math.min(niHistory.length - 1, 4);
-    const begin  = niHistory[maxIdx];
-    const end    = niHistory[0];
-    if (begin > 0) {
-      avgHistGrowth5yr = (Math.pow(end / begin, 1 / maxIdx) - 1) * 100;
-    } else {
-      const absBegin = Math.abs(begin) || 0.01;
-      avgHistGrowth5yr = ((end - begin) / (absBegin * maxIdx)) * 100;
-    }
-  }
-
-  // Analyst growth fallback
-  const analystGrowth = avgHistGrowth5yr * 0.8;
-
-  // Inception growth — revenue CAGR
-  let inceptionGrowth = 30;
-  if (inc.length >= 3) {
-    const oldest = inc[inc.length - 1]?.revenue;
-    const newest = inc[0]?.revenue;
-    if (oldest != null && oldest > 0 && newest != null && newest > 0) {
-      inceptionGrowth = (Math.pow(newest / oldest, 1 / (inc.length - 1)) - 1) * 100;
-    }
-  }
-
-  // Target margin & breakeven
-  const netIncome    = rawNetIncome * fxRate;
-  const netMargin    = latestRevenue > 0 ? (netIncome / latestRevenue) * 100 : 0;
-  const targetMargin = netMargin > 0 ? Math.min(netMargin * 1.2, 40) : 15;
-  const breakEvenYear = netIncome > 0 ? 0 : 2;
-
-  // Dividend yield — screening path skips the /dividends call to stay lean, so
-  // resolve from quote → profile.lastDividend (both already fetched).
-  const { dividendYield } = resolveDividendYield({
-    divHistory: null, quote: q, profile: p, livePrice: price, epsScale: 1, fxRate,
-  });
-
-  // Operating margin (percentage)
-  const operatingIncome = (inc[0]?.operatingIncome || 0) * fxRate;
-  const operatingMargin = latestRevenue > 0 ? (operatingIncome / latestRevenue) * 100 : null;
-
-  // Lifecycle stage (multi-factor — Damodaran framework)
-  const lifecycleStage = classifyLifecycle({
-    revenueHistory: inc.map(y => (y.revenue || 0) * fxRate),
-    netIncome: rawNetIncome * fxRate,
-    operatingIncome,
-    dividendYield,
-  });
-
-  return {
-    marketCap: mktCapVal,
-    sector: p.sector || "",
-    exchange,
-    debt: totalDebt,
-    cash: totalCash,
-    shares: adrShares,
-    ttmEPS,
-    forwardEPS: parseFloat(forwardEPS.toFixed(2)),
-    historicalGrowth5yr: parseFloat(avgHistGrowth5yr.toFixed(2)),
-    analystGrowth: parseFloat(analystGrowth.toFixed(2)),
-    fwdGrowthY1: parseFloat(analystGrowth.toFixed(2)),
-    fwdGrowthY2: null,
-    fwdCAGR: null,
-    revenuePerShare: parseFloat(revenuePerShare.toFixed(2)),
-    targetMargin: parseFloat(targetMargin.toFixed(1)),
-    inceptionGrowth: parseFloat(inceptionGrowth.toFixed(2)),
-    breakEvenYear,
-    currentPrice: q.price || p.price || 0,
-    sma200: q.priceAvg200 || 0,
-    dividendYield: parseFloat(dividendYield.toFixed(2)),
-    operatingMargin: operatingMargin != null ? parseFloat(operatingMargin.toFixed(1)) : null,
-    lifecycleStage,
-  };
+  return lookupTicker(t, () => {}, { income: income ?? [], estimates: estimates ?? [] });
 }
 
 // ─── Main data fetch ──────────────────────────────────────────────────────────
 
 /**
  * Fetches all FMP endpoints in parallel and derives every calculator field.
+ *
+ * `screen` is for dice-roll screening: it reuses statements that were already
+ * fetched and skips cash flows and price history, which don't affect payback.
  */
 export async function lookupTicker(
   ticker: string,
   log: (msg: string) => void,
+  screen?: { income: FMPIncomeStatement[]; estimates: FMPEstimate[] },
 ): Promise<TickerData> {
   const t = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9$.-]{1,10}$/.test(t)) {
-    throw new Error("Invalid ticker symbol. Use letters, numbers, $, ., or - only (max 10 characters).");
+    throw new StockDataError("Invalid ticker symbol. Use letters, numbers, $, ., or - only (max 10 characters).");
   }
 
   log(`Fetching data for ${t} from FMP endpoints...`);
@@ -504,11 +386,11 @@ export async function lookupTicker(
     fetchFMP<FMPBalanceSheet[]>(`balance-sheet-statement?symbol=${t}&limit=6`).then(d => { log("  ✓ /balance-sheet-statement — debt, cash (6 yrs)"); return d; }),
 
     // 4) Income Statement (12 years — need 11 data points for true 10-year CAGR)
-    fetchFMP<FMPIncomeStatement[]>(`income-statement?symbol=${t}&limit=12`).then(d => { log("  ✓ /income-statement — revenue, net income (12 yrs)"); return d; }),
+    (screen ? Promise.resolve(screen.income) : fetchIncome(t)).then(d => { log("  ✓ /income-statement — revenue, net income (12 yrs)"); return d; }),
 
     // 5) Analyst Estimates — swallow free-plan 404s, but let RateLimitError
     //    propagate so rollDice can classify the failure correctly.
-    fetchFMP<FMPEstimate[]>(`analyst-estimates?symbol=${t}&period=annual&limit=5`)
+    (screen ? Promise.resolve(screen.estimates) : fetchEstimates(t))
       .then(d => { log("  ✓ /analyst-estimates — forward EPS & revenue est."); return d; })
       .catch(e => {
         if (e instanceof RateLimitError) throw e;
@@ -522,13 +404,13 @@ export async function lookupTicker(
     fetchFMP<FMPDividend[] | FMPDividendHistory>(`dividends?symbol=${t}&limit=8`)
       .then(d => { log("  ✓ /dividends — dividend history for forward yield"); return d; })
       .catch(e => {
-        if (e instanceof RateLimitError) throw e;
+        if (e instanceof RateLimitError || (screen && !(e instanceof StockDataError))) throw e;
         log("  ⚠ /dividends — not available");
         return [] as FMPDividend[];
       }),
 
     // 7) Cash Flow Statement (12 years — matches income statement window)
-    fetchFMP<FMPCashFlow[]>(`cash-flow-statement?symbol=${t}&limit=12`)
+    screen ? Promise.resolve([] as FMPCashFlow[]) : fetchFMP<FMPCashFlow[]>(`cash-flow-statement?symbol=${t}&limit=12`)
       .then(d => { log("  ✓ /cash-flow-statement — operating/investing/financing flows"); return d; })
       .catch(e => {
         if (e instanceof RateLimitError) throw e;
@@ -539,7 +421,7 @@ export async function lookupTicker(
     // 8) Historical price (monthly-sampled, last 5 years). Uses /api/historical-price
     //    (a separate proxy route), so 429s come back as r.status — surface them as
     //    RateLimitError to match the FMP path's classification.
-    fetch(`/api/historical-price?symbol=${t}`)
+    screen ? Promise.resolve({ priceHistory: [] as HistoricalPricePoint[] }) : fetch(`/api/historical-price?symbol=${t}`)
       .then(r => {
         if (r.status === 429) throw new RateLimitError(null);
         return r.ok ? (r.json() as Promise<{ priceHistory: HistoricalPricePoint[] }>) : { priceHistory: [] as HistoricalPricePoint[] };
@@ -553,7 +435,7 @@ export async function lookupTicker(
 
   ]);
 
-  if (!profile?.[0] || !quote?.[0]) throw new Error("Ticker not found or API limit reached.");
+  if (!profile?.[0] || !quote?.[0]) throw new StockDataError("Ticker not found or API limit reached.");
 
   const p   = profile[0];
   const q   = quote[0];
