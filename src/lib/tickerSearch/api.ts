@@ -259,8 +259,8 @@ const paymentsPerYear = (payments: FMPDividend[]) =>
   labelledFreq(payments[0]) || (payments.length > 1 ? inferDivFreq(payments) : 1);
 
 /**
- * Drops payments over 3× the two before them, which may be specials nobody
- * labelled. A real raise is repeated, so a similar newer payment keeps it.
+ * Drops payments worth over 3× as much a year as the two before them, which may
+ * be specials nobody labelled. A real raise is repeated, so a similar newer payment keeps it.
  */
 function dropOneOffs(payments: FMPDividend[]): FMPDividend[] {
   // Half-yearly payments alternate in size, so there one earlier payment proves nothing
@@ -269,7 +269,9 @@ function dropOneOffs(payments: FMPDividend[]): FMPDividend[] {
     const earlier = payments.slice(i + 1, i + 3);
     if (earlier.length < needed) return true;
     const others = i > 0 ? [payments[i - 1], ...earlier] : earlier;
-    return dividendAmount(p) <= 3 * Math.max(...others.map(dividendAmount));
+    // By the year, so paying less often isn't mistaken for a one-off
+    const yearly = (d: FMPDividend) => dividendAmount(d) * (labelledFreq(d) ?? labelledFreq(p) ?? 1);
+    return yearly(p) <= 3 * Math.max(...others.map(yearly));
   });
 }
 

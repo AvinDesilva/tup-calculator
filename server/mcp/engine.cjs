@@ -437,8 +437,8 @@ function dropOneOffs(payments) {
   return payments.filter((p, i) => {
     let earlier = payments.slice(i + 1, i + 3);
     if (earlier.length < needed) return !0;
-    let others = i > 0 ? [payments[i - 1], ...earlier] : earlier;
-    return dividendAmount(p) <= 3 * Math.max(...others.map(dividendAmount));
+    let others = i > 0 ? [payments[i - 1], ...earlier] : earlier, yearly = (d) => dividendAmount(d) * (labelledFreq(d) ?? labelledFreq(p) ?? 1);
+    return yearly(p) <= 3 * Math.max(...others.map(yearly));
   });
 }
 function annualDividend([latest, previous], freq) {

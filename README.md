@@ -224,7 +224,7 @@ The annualized growth rate across all available estimate years. This smooths Y1 
 
 TUP assumes you reinvest dividends. Each payment buys more shares, so your share of the company's earnings grows by the dividend yield on top of EPS growth. A buyback does the same thing through a smaller share count, and that is already in EPS growth, so adding the yield treats companies that pay dividends and companies that buy back shares alike. If you spend your dividends instead, payback takes longer than shown.
 
-The yield uses the company's regular payments at their current rate. Special dividends are left out, a payment that jumps to more than three times the last two counts once it has been repeated, and uneven half-yearly payments are added together. If the next payment is long overdue, the dividend is treated as stopped and the yield is 0%.
+The yield uses the company's regular payments at their current rate. Special dividends are left out, a payment that jumps to more than three times the last two, measured by the year, counts once it has been repeated, and uneven half-yearly payments are added together. If the next payment is long overdue, the dividend is treated as stopped and the yield is 0%.
 
 ```
 Dividend Yield = A Year of Regular Dividends / Current Price × 100
