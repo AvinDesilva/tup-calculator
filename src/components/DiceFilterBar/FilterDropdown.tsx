@@ -1,12 +1,27 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 import { C } from "../../lib/theme.ts";
-import { GICS_SECTORS } from "../../lib/constants.ts";
 import { placeDropdown, type DropdownPlacement } from "./dropdownPosition.ts";
 
-const SECTOR_OPTIONS = ["", ...GICS_SECTORS] as const;
+export interface FilterOption {
+  /** Empty string means no filter. */
+  value: string;
+  label: string;
+  /** Explains the label in the list. */
+  hint?: string;
+}
 
-export function SectorDropdown({ value, onChange, large }: { value: string; onChange: (v: string) => void; large?: boolean }) {
+interface FilterDropdownProps {
+  /** What is being picked, e.g. "sector". */
+  name: string;
+  options: FilterOption[];
+  value: string;
+  onChange: (v: string) => void;
+  minWidth?: number;
+}
+
+export function FilterDropdown({ name, options, value, onChange, minWidth = 180 }: FilterDropdownProps) {
+  const id = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -17,9 +32,9 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
     if (!open) return;
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      const width = Math.max(rect.width, large ? 260 : 180);
+      const width = Math.max(rect.width, minWidth);
       const left = Math.max(8, rect.right + window.scrollX - width);
-      const place = placeDropdown(rect, window.visualViewport?.height ?? window.innerHeight, large ? 320 : 240);
+      const place = placeDropdown(rect, window.visualViewport?.height ?? window.innerHeight, 240);
       setPos({ ...place, anchor: place.anchor + window.scrollY, left, width });
     }
     const handler = (e: MouseEvent) => {
@@ -30,7 +45,7 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
-  }, [open, large]);
+  }, [open, minWidth]);
 
   useEffect(() => {
     if (activeIndex < 0 || !listRef.current) return;
@@ -42,17 +57,14 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (!open) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(true); } return; }
-    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex(i => (i + 1) % SECTOR_OPTIONS.length); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIndex(i => (i <= 0 ? SECTOR_OPTIONS.length - 1 : i - 1)); }
-    else if (e.key === "Enter") { e.preventDefault(); if (activeIndex >= 0) select(SECTOR_OPTIONS[activeIndex]); }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActiveIndex(i => (i + 1) % options.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActiveIndex(i => (i <= 0 ? options.length - 1 : i - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); if (activeIndex >= 0) select(options[activeIndex].value); }
     else if (e.key === "Escape") setOpen(false);
   };
 
-  const dropdownFontSize = large ? "18px" : "13px";
-  const dropdownPadding = large ? "12px 20px" : "8px 16px";
-
   const dropdown = open && pos ? createPortal(
-    <div ref={listRef} role="listbox" aria-label="Sector options" style={{
+    <div ref={listRef} role="listbox" id={`${id}-list`} aria-label={`${name} options`} style={{
       position: "absolute",
       top: pos.anchor,
       transform: pos.up ? "translateY(-100%)" : undefined,
@@ -67,17 +79,17 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
       overflowY: "auto",
       boxShadow: "0 8px 24px rgba(0,0,0,0.8)",
     }}>
-      {SECTOR_OPTIONS.map((s, i) => (
+      {options.map((o, i) => (
         <div
-          key={s || "_all"}
+          key={o.value || "_all"}
           role="option"
-          id={`sector-option-${i}`}
-          aria-selected={s === value}
+          id={`${id}-option-${i}`}
+          aria-selected={o.value === value}
           tabIndex={-1}
-          onMouseDown={e => { e.preventDefault(); select(s); }}
+          onMouseDown={e => { e.preventDefault(); select(o.value); }}
           onMouseEnter={() => setActiveIndex(i)}
           style={{
-            padding: dropdownPadding,
+            padding: "8px 16px",
             cursor: "pointer",
             background: i === activeIndex ? "#2a2520" : "#1a1a1a",
             transition: "background 0.1s",
@@ -86,12 +98,13 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
         >
           <span style={{
             fontFamily: "'Space Grotesk', sans-serif",
-            fontSize: dropdownFontSize,
-            color: (s === value) ? "#C4A06E" : "#e8e4dc",
-            fontWeight: (s === value) ? 600 : 400,
+            fontSize: "13px",
+            color: (o.value === value) ? "#C4A06E" : "#e8e4dc",
+            fontWeight: (o.value === value) ? 600 : 400,
           }}>
-            {s || "All Sectors"}
+            {o.label}
           </span>
+          {o.hint && <span style={{ marginLeft: "auto", paddingLeft: "16px", fontFamily: C.body, fontSize: "12px", color: "#999", whiteSpace: "nowrap" }}>{o.hint}</span>}
         </div>
       ))}
     </div>,
@@ -106,22 +119,24 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
         onKeyDown={handleKeyDown}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Select sector: ${value || "All"}`}
+        aria-controls={open ? `${id}-list` : undefined}
+        aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
+        aria-label={`Select ${name}: ${value || "All"}`}
         style={{
           background: "transparent",
           border: "none",
           borderBottom: `1px solid ${open ? "#C4A06E" : "rgba(255,255,255,0.1)"}`,
           color: value ? "#C4A06E" : "#666",
           fontFamily: C.mono,
-          fontSize: large ? "18px" : "12.5px",
-          padding: large ? "6px 0" : "4px 0",
+          fontSize: "12.5px",
+          padding: "4px 0",
           cursor: "pointer",
           textAlign: "left",
           whiteSpace: "nowrap",
           transition: "border-color 0.15s",
         }}
       >
-        {value || "All"} <span style={{ fontSize: large ? "12px" : "9px", marginLeft: "2px", opacity: 0.5 }}>▼</span>
+        {value || "All"} <span style={{ fontSize: "9px", marginLeft: "2px", opacity: 0.5 }}>▼</span>
       </button>
       {dropdown}
     </>
