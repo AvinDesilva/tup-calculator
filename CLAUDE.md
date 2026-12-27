@@ -12,6 +12,7 @@ npm run lint      # Run ESLint on all .ts/.tsx files
 npm run typecheck # Run tsc --noEmit (TypeScript type checking)
 npm run test      # Run vitest unit tests (single run)
 npm run test:watch # Run vitest in watch mode
+npm run build:mcp # Rebuild server/mcp/engine.cjs after changing the calculation or lookup
 ```
 
 ## Git Workflow

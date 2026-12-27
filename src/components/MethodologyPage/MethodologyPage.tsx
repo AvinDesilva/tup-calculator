@@ -254,7 +254,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               ["Market Cap", "Current share price × total shares outstanding"],
               ["Total Debt", "All short-term and long-term borrowings on the balance sheet"],
               ["Cash", "Cash and cash equivalents (liquid assets immediately available)"],
-              ["Shares", "Diluted shares outstanding"],
+              ["Shares", "Current shares outstanding, from market cap ÷ share price"],
             ].map(([term, def]) => (
               <div key={term} style={{ display: "grid", gridTemplateColumns: "100px 1fr", gap: "16px", fontSize: "14px", lineHeight: 1.7 }}>
                 <span style={{ fontFamily: C.mono, color: C.accentAlt }}>{term}</span>
@@ -266,6 +266,11 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             Two companies trading at $100/share may have very different enterprise values. A company
             with $50B in debt is far more expensive to "own" than one with $50B in cash — even if
             their market caps are identical. The adjusted price captures this difference.
+          </CalloutBlock>
+          <CalloutBlock label="Banks and Other Financial Companies">
+            For companies in the Financial Services sector, debt and cash are left out, so the adjusted
+            price equals the share price. Their balance sheets hold customers' money and funding for
+            loans, not spare cash or ordinary debt.
           </CalloutBlock>
           <CalloutBlock label="Stocks Listed Outside the US">
             Every figure is shown in the currency the stock trades in. If a company reports in another
@@ -360,6 +365,8 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           <p style={{ fontSize: "14px", color: C.text3, lineHeight: 1.7, margin: "-8px 0 20px", fontStyle: "italic" }}>
             Where EPS<sub>T</sub> is the current fiscal year estimate and EPS<sub>T+1</sub> is the next fiscal year estimate.
             Both come from the same analyst data source, ensuring a consistent accounting basis.
+            A year counts as current until the company has reported it. When a loss is expected, growth
+            is held between −100% and +100%.
           </p>
           <CalloutBlock label="Revenue Fallback">
             If analyst EPS estimates are unavailable, TUP falls back to
@@ -761,6 +768,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             ["Dividend Yield Adder", "The yield is added post-blend, not averaged in. This correctly preserves the growth signal: a 4.9% yield on a 15.5% terminal rate produces 20.4% total compounding, not a misleadingly diluted average."],
             ["Dynamic Floor", "The VDR decay floor is the greater of 5% (GDP + inflation) and the company's dividend yield. A 6% dividend payer floors at 6%, reflecting that even as EPS growth stalls, the total return to shareholders includes persistent cash distributions."],
             ["Margin & Profitability Modifiers", "All modifiers default to neutral (1.0×) when data is unavailable. This ensures the VDR gracefully degrades to the base single-factor model rather than producing distorted results for companies with missing data."],
+            ["Shrinking Earnings", "When the growth rate is negative, earnings shrink by that rate every year and payback is still calculated. If they never add up to the price within 30 years, payback shows as 30+."],
             ["Consistency Check", "If historical growth is 50% but analysts expect 5%, the business model may be broken or the industry is maturing rapidly. In these cases, lean more heavily on the lower number."],
           ].map(([title, bodyText]) => (
             <div key={title as string} style={{ padding: "20px 0", borderTop: `1px solid ${C.borderWeak}` }}>

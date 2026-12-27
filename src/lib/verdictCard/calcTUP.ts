@@ -1,6 +1,11 @@
-import { SAFETY_CAP, STD_THRESHOLD, PP_THRESHOLD } from "../constants.ts";
+import { SAFETY_CAP, STD_THRESHOLD, PP_THRESHOLD, DEEP_DISCOUNT_FACTOR, FAIR_PRICE_FACTOR } from "../constants.ts";
 import type { InputState, Mode, TUPResult, TUPRow, VerdictKey } from "../types.ts";
 import { fadedGrowth, fixedFrictionGrowth, type VDRContext } from "../companyScorecard/vdr.ts";
+
+/** What the adjusted price adds to the share price for debt, less cash. */
+export function netDebtPerShare(inp: Pick<InputState, "debt" | "cash" | "shares" | "isFinancial">): number {
+  return inp.isFinancial ? 0 : (inp.debt - inp.cash) / inp.shares;
+}
 
 /**
  * Core TUP (Time Until Payback) calculation engine.
@@ -10,7 +15,7 @@ import { fadedGrowth, fixedFrictionGrowth, type VDRContext } from "../companySco
  */
 export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: number): TUPResult | null {
   const {
-    marketCap, debt, cash, shares, ttmEPS, forwardEPS,
+    marketCap, shares, ttmEPS, forwardEPS,
     historicalGrowth, analystGrowth, fwdGrowthY1, fwdGrowthY2,
     revenuePerShare, targetMargin,
     inceptionGrowth, breakEvenYear, currentPrice, sma200, dividendYield,
@@ -19,7 +24,7 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
 
   if (!shares || shares <= 0) return null;
 
-  const adjPrice = (marketCap + debt - cash) / shares;
+  const adjPrice = marketCap / shares + netDebtPerShare(inp);
   const paybackTarget = (targetPriceOverride != null && targetPriceOverride > 0)
     ? targetPriceOverride
     : adjPrice;
@@ -70,10 +75,10 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
 
   // Detect edge cases that make the payback calculation meaningless
   let paybackNote: string | null = null;
-  if (paybackTarget < 0) {
+  if (paybackTarget === adjPrice && marketCap <= 0) {
+    paybackNote = "Market value isn't available for this stock, so payback cannot be calculated.";
+  } else if (paybackTarget < 0) {
     paybackNote = "Adjusted share price is negative — cash exceeds enterprise value, so payback cannot be calculated.";
-  } else if (gr < 0) {
-    paybackNote = "Growth rate is negative — earnings are declining, so payback cannot be calculated.";
   }
 
   const fallingKnife = currentPrice > 0 && sma200 > 0 && currentPrice < sma200;
@@ -100,7 +105,7 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
              : decayMode === "ff"  ? fixedFrictionGrowth(grTerminal, y, vdrCtx)
              : grTerminal;
     }
-    eps *= (1 + yearGr);
+    eps *= Math.max(0, 1 + yearGr); // earnings can shrink to nothing, not flip sign
     const annual = y >= startYr ? eps : 0;
     cum += annual;
     rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) });
@@ -113,8 +118,8 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
   // Fundamental verdict (ignoring technical signal)
   let fundamentalVerdict: VerdictKey;
   if (!payback || payback > SAFETY_CAP) fundamentalVerdict = "avoid";
-  else if (payback <= threshold * 0.7)  fundamentalVerdict = "strong_buy";
-  else if (payback <= threshold * 0.9)  fundamentalVerdict = "buy";
+  else if (payback <= threshold * DEEP_DISCOUNT_FACTOR) fundamentalVerdict = "strong_buy";
+  else if (payback <= threshold * FAIR_PRICE_FACTOR)    fundamentalVerdict = "buy";
   else if (payback <= threshold * 1.2)  fundamentalVerdict = "hold";
   else if (payback <= threshold * 1.5)  fundamentalVerdict = "stretched";
   else                                  fundamentalVerdict = "avoid";

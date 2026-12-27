@@ -1,4 +1,4 @@
-import type { PriceMode, FMPIncomeStatement, FMPCashFlow, FMPBalanceSheet, HistoricalPricePoint, EpsGrowthPoint } from "../../lib/types.ts";
+import type { FMPIncomeStatement, FMPCashFlow, FMPBalanceSheet, HistoricalPricePoint, EpsGrowthPoint } from "../../lib/types.ts";
 import type { GuruRadarData } from "../../lib/guruRadar/types.ts";
 
 export interface MetricHistoryBundle {
@@ -14,8 +14,6 @@ export interface ValuationContextProps {
   strongBuyPrice: number | null;
   buyPrice: number | null;
   currentPrice: number;
-  adjPrice?: number | null;
-  priceMode?: PriceMode;
   guruData?: GuruRadarData | null;
   showPriceTargets?: boolean;
   metricHistory?: MetricHistoryBundle | null;

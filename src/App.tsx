@@ -1,6 +1,8 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 
 import { calcTUP } from "./lib/verdictCard/calcTUP.ts";
+import { priceTargets } from "./lib/verdictCard/priceTargets.ts";
+import { stepGrowth, setGrowth } from "./lib/verdictCard/adjustGrowth.ts";
 import { C } from "./lib/theme.ts";
 import type { Mode, TUPResult, GrowthScenario, PriceMode } from "./lib/types.ts";
 
@@ -45,7 +47,7 @@ export default function App() {
     // Fetched data
     company, currency, fxRates, currencyNote, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
-    strongBuyPrice, buyPrice, guruData,
+    guruData,
     priceHistory,
     // Shared mutable state
     inp, setInp,
@@ -73,16 +75,7 @@ export default function App() {
     [inp, mode, priceMode],
   );
 
-  const { displayStrongBuyPrice, displayBuyPrice } = useMemo(() => {
-    if (!result || result.rows.length < 10)
-      return { displayStrongBuyPrice: strongBuyPrice, displayBuyPrice: buyPrice };
-    if (priceMode === "listed") {
-      const sb = result.rows[6].cum;
-      const bp = result.rows[9].cum;
-      return { displayStrongBuyPrice: sb > 0 ? sb : null, displayBuyPrice: bp > 0 ? bp : null };
-    }
-    return { displayStrongBuyPrice: strongBuyPrice, displayBuyPrice: buyPrice };
-  }, [priceMode, result, strongBuyPrice, buyPrice]);
+  const { deepDiscount, fairPrice } = useMemo(() => priceTargets(inp, result, priceMode), [inp, result, priceMode]);
 
   // Load watchlist when authenticated
   const refreshWatchlist = useCallback(() => {
@@ -153,31 +146,12 @@ export default function App() {
 
   const handleGrowthStep = useCallback((d: number) => {
     setGrowthScenario("base");
-    setInp(p => ({
-      ...p,
-      historicalGrowth: Math.max(0, p.historicalGrowth + d),
-      analystGrowth: Math.max(0, p.analystGrowth + d),
-      fwdGrowthY1: Math.max(0, p.fwdGrowthY1 + d),
-      fwdGrowthY2: p.fwdGrowthY2 != null ? Math.max(0, p.fwdGrowthY2 + d) : null,
-      fwdCAGR: p.fwdCAGR != null ? Math.max(0, p.fwdCAGR + d) : null,
-      growthOverrides: {},
-    }));
+    setInp(p => stepGrowth(p, d));
   }, [setGrowthScenario, setInp]);
 
   const handleGrowthSet = useCallback((val: number) => {
     setGrowthScenario("base");
-    setInp(p => {
-      const adjusted = Math.max(0, val - (p.dividendYield || 0));
-      return {
-        ...p,
-        historicalGrowth: adjusted,
-        analystGrowth: adjusted,
-        fwdGrowthY1: adjusted,
-        fwdGrowthY2: p.fwdGrowthY2 != null ? adjusted : null,
-        fwdCAGR: p.fwdCAGR != null ? adjusted : null,
-        growthOverrides: {},
-      };
-    });
+    setInp(p => setGrowth(p, val));
   }, [setGrowthScenario, setInp]);
 
   const onScenarioChange = useCallback((s: GrowthScenario) => {
@@ -285,7 +259,7 @@ export default function App() {
                         ticker,
                         companyName: company,
                         paybackYears: result?.payback ?? null,
-                        verdict: result?.verdict ?? null,
+                        verdict: result && !result.paybackNote ? result.verdict : null,
                         sma200Cleared: inp.currentPrice > inp.sma200,
                         currentPrice: inp.currentPrice,
                         currency,
@@ -368,29 +342,28 @@ export default function App() {
             />
 
             {/* Price targets row — visible on all screen sizes */}
-            {(displayStrongBuyPrice != null || displayBuyPrice != null) && (() => {
-              const refPrice = priceMode === "listed" ? inp.currentPrice : result?.adjPrice;
+            {(deepDiscount != null || fairPrice != null) && (() => {
+              // Targets are share prices, so they compare with the share price in both modes
               const fmtDiff = (target: number) => {
-                if (!refPrice || refPrice <= 0) return "";
-                const pct = ((target - refPrice) / refPrice) * 100;
+                if (inp.currentPrice <= 0) return "";
+                const pct = ((target - inp.currentPrice) / inp.currentPrice) * 100;
                 return `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`;
               };
-              const sbColor = displayStrongBuyPrice != null && inp.currentPrice > 0 && inp.currentPrice > displayStrongBuyPrice ? "#10d97e" : "#f5a020";
-              const bColor  = displayBuyPrice != null && inp.currentPrice > 0 && inp.currentPrice > displayBuyPrice ? "#10d97e" : "#f5a020";
+              const colorOf = (target: number) => inp.currentPrice > 0 && inp.currentPrice <= target ? "#10d97e" : "#f5a020";
               return (
                 <div className="rsp-price-targets-row" style={{ display: "flex", justifyContent: "space-around", padding: "12px 0 12px", borderTop: `1px solid ${C.borderWeak}` }}>
-                  {displayStrongBuyPrice != null && (
+                  {deepDiscount != null && (
                     <div style={{ textAlign: "center" }}>
                       <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: "#666", marginBottom: "4px" }}>Deeply Discounted Below</div>
-                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: sbColor }}>{currencySymbol(currency)}{displayStrongBuyPrice.toFixed(2)}</div>
-                      <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(displayStrongBuyPrice)}</div>
+                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: colorOf(deepDiscount) }}>{currencySymbol(currency)}{deepDiscount.toFixed(2)}</div>
+                      <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(deepDiscount)}</div>
                     </div>
                   )}
-                  {displayBuyPrice != null && (
+                  {fairPrice != null && (
                     <div style={{ textAlign: "center" }}>
                       <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: "#666", marginBottom: "4px" }}>Fairly Priced Below</div>
-                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: bColor }}>{currencySymbol(currency)}{displayBuyPrice.toFixed(2)}</div>
-                      <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(displayBuyPrice)}</div>
+                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: colorOf(fairPrice) }}>{currencySymbol(currency)}{fairPrice.toFixed(2)}</div>
+                      <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(fairPrice)}</div>
                     </div>
                   )}
                 </div>
@@ -418,11 +391,9 @@ export default function App() {
         {showResults && activeTab === "metrics" && (
           <div style={{ animation: "fadeInUp 0.5s 0.1s ease both", paddingTop: "12px", paddingBottom: "28px" }}>
             <ValuationContext
-              strongBuyPrice={displayStrongBuyPrice}
-              buyPrice={displayBuyPrice}
+              strongBuyPrice={deepDiscount}
+              buyPrice={fairPrice}
               currentPrice={inp.currentPrice}
-              adjPrice={result?.adjPrice}
-              priceMode={priceMode}
               guruData={guruData}
               showPriceTargets={false}
               metricHistory={{
@@ -491,6 +462,7 @@ export default function App() {
             cashFlowHistory={scorecard.cashFlows}
             priceHistory={priceHistory}
             shares={inp.shares}
+            isFinancial={inp.isFinancial}
             currency={currency}
             fxRates={fxRates}
           />

@@ -1,4 +1,4 @@
-import { ADR_RATIO_TABLE, ADR_EPS_RATIO, ADR_FINANCIALS_CCY, COUNTRY_CCY, MKTCAP_RANGES } from "../constants.ts";
+import { ADR_FINANCIALS_CCY, COUNTRY_CCY, MKTCAP_RANGES } from "../constants.ts";
 import { PACE_BURST, PACE_PER_SECOND } from "../../hooks/diceRoll.constants.ts";
 import { RequestPacer } from "../diceRoll/pacer.ts";
 import { f, compactAmount } from "../utils.ts";
@@ -130,9 +130,14 @@ function parseRetryAfter(res: Response, body: string): number | null {
 /** Counts every market-data request so dice rolls can pace themselves. */
 export const fmpPacer = new RequestPacer(PACE_BURST, PACE_PER_SECOND);
 
+/** How to reach FMP: the site goes through its own proxy, the MCP server directly. */
+type FmpTransport = (endpoint: string) => Promise<Response>;
+let fmpTransport: FmpTransport = endpoint => fetch(`/api/fmp/${endpoint}`);
+export function setFmpTransport(transport: FmpTransport): void { fmpTransport = transport; }
+
 export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
   fmpPacer.spend(1);
-  const res = await fetch(`/api/fmp/${endpoint}`);
+  const res = await fmpTransport(endpoint);
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
     if (res.status === 401) throw new Error("Invalid API key.");
@@ -173,38 +178,12 @@ export function sanitizedNetIncome(y: FMPIncomeStatement, fallbackShares: number
 }
 
 /**
- * Derives shares outstanding with cross-check against mktCap / price.
- * Priority:
- *   1. ADR_RATIO_TABLE entry with ratio > 1: always use mktCap / price
- *   2. Divergence check: if mktCap / price differs from FMP sharesOutstanding
- *      by more than 50%, prefer mktCap / price (likely wrong share class)
- *   3. Fall back to FMP sharesOutstanding
+ * Current share count, from market cap ÷ price. FMP's own count is last year's
+ * average, which is off for companies that issue or buy back many shares, and
+ * can be for the wrong share class or ADR ratio. It is only the fallback.
  */
-export function deriveShares(
-  ticker: string,
-  mktCap: number,
-  price: number,
-  fmpSharesOut: number,
-  log?: (msg: string) => void,
-): number {
-  const adrRatio = ADR_RATIO_TABLE[ticker] || 1;
-
-  // ADR override: unconditional for known ADR ratios > 1
-  if (adrRatio > 1 && mktCap > 0 && price > 0) {
-    return mktCap / price;
-  }
-
-  // Cross-check: if mktCap/price diverges >50% from FMP shares, prefer derived
-  if (mktCap > 0 && price > 0 && fmpSharesOut > 1) {
-    const derived = mktCap / price;
-    const ratio = derived / fmpSharesOut;
-    if (ratio > 1.5 || ratio < 1 / 1.5) {
-      log?.(`  ⚠ Shares cross-check: FMP=${fmpSharesOut.toFixed(0)} vs derived=${derived.toFixed(0)} — using derived`);
-      return derived;
-    }
-  }
-
-  return fmpSharesOut;
+export function deriveShares(mktCap: number, price: number, fmpSharesOut: number): number {
+  return mktCap > 0 && price > 0 ? mktCap / price : fmpSharesOut;
 }
 
 // ─── Forward dividend yield resolver ──────────────────────────────────────────
@@ -326,12 +305,59 @@ export function resolveDividendYield(args: {
 
 const INCOME_LIMIT = 12; // 11 data points for a true 10-year CAGR
 
+// Newest first, so the limit has to reach back from the furthest forecast to the current year
+const ESTIMATE_LIMIT = 8;
+
 function fetchIncome(t: string) {
   return fetchFMP<FMPIncomeStatement[]>(`income-statement?symbol=${t}&limit=${INCOME_LIMIT}`);
 }
 
 function fetchEstimates(t: string) {
-  return fetchFMP<FMPEstimate[]>(`analyst-estimates?symbol=${t}&period=annual&limit=5`);
+  return fetchFMP<FMPEstimate[]>(`analyst-estimates?symbol=${t}&period=annual&limit=${ESTIMATE_LIMIT}`);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Forecasts for years the company hasn't reported yet, soonest first. A year
+ * that has ended still counts until its results are out; going by today's date
+ * would skip a whole year of earnings every January.
+ */
+export function unreportedEstimates(estimates: FMPEstimate[], lastReportedYearEnd: string | undefined, now: Date): FMPEstimate[] {
+  const time = (date: string | undefined) => new Date(date ?? "").getTime();
+  const reported = time(lastReportedYearEnd);
+  const cutoff = Number.isNaN(reported)
+    ? now.getTime()
+    // Year ends move by a few days, and results more than half a year late mean our data is stale
+    : Math.max(reported + 45 * DAY_MS, now.getTime() - 180 * DAY_MS);
+  return estimates.filter(e => time(e.date) > cutoff).sort((a, b) => time(a.date) - time(b.date));
+}
+
+/**
+ * Growth in % from one forecast to the next; null if either is missing.
+ * Growth into, out of or between losses has no true rate, so it is held to ±100%.
+ */
+function forecastGrowth(next: number, prev: number): number | null {
+  if (!next || !prev) return null;
+  const rate = ((next - prev) / Math.abs(prev)) * 100;
+  return next > 0 && prev > 0 ? rate : Math.max(-100, Math.min(100, rate));
+}
+
+export interface EarningsData {
+  income: FMPIncomeStatement[];
+  estimates: FMPEstimate[];
+}
+
+export async function fetchEarnings(ticker: string): Promise<EarningsData> {
+  const [income, estimates] = await Promise.all([
+    fetchIncome(ticker),
+    fetchEstimates(ticker).catch(e => {
+      // A passing server error must not be remembered as "no earnings expected"
+      if (!(e instanceof StockDataError)) throw e;
+      return [] as FMPEstimate[];
+    }),
+  ]);
+  return { income: income ?? [], estimates: estimates ?? [] };
 }
 
 /**
@@ -342,21 +368,14 @@ function fetchEstimates(t: string) {
  */
 export async function lookupTickerForScreen(ticker: string): Promise<TickerData | null> {
   const t = ticker.trim().toUpperCase();
-  const [income, estimates] = await Promise.all([
-    fetchIncome(t),
-    fetchEstimates(t).catch(e => {
-      // A passing server error must not be remembered as "no earnings expected"
-      if (!(e instanceof StockDataError)) throw e;
-      return [] as FMPEstimate[];
-    }),
-  ]);
+  const earnings = await fetchEarnings(t);
 
-  const latest = income?.[0];
+  const latest = earnings.income[0];
   const hasEarnings = latest != null && sanitizedNetIncome(latest, 1) > 0;
-  const expectsEarnings = (estimates ?? []).some(e => (e.epsAvg ?? 0) > 0);
+  const expectsEarnings = earnings.estimates.some(e => (e.epsAvg ?? 0) > 0);
   if (!hasEarnings && !expectsEarnings) return null;
 
-  return lookupTicker(t, () => {}, { income: income ?? [], estimates: estimates ?? [] });
+  return lookupTicker(t, () => {}, earnings);
 }
 
 // ─── Exchange rates ───────────────────────────────────────────────────────────
@@ -403,7 +422,7 @@ async function fetchFxRate(from: string, to: string): Promise<{ rate: number; li
 export async function lookupTicker(
   ticker: string,
   log: (msg: string) => void,
-  screen?: { income: FMPIncomeStatement[]; estimates: FMPEstimate[] },
+  screen?: EarningsData,
 ): Promise<TickerData> {
   const t = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9$.-]{1,10}$/.test(t)) {
@@ -485,7 +504,8 @@ export async function lookupTicker(
   const { code: priceCurrency, priceUnit } = listingCurrency(p.currency, exchange);
   const price     = (q.price || p.price || 0) * priceUnit;
   const sma200    = (q.priceAvg200 || 0) * priceUnit;
-  const mktCapVal = p.mktCap || p.marketCap || q.marketCap || 0; // always in whole currency units
+  const reportedShares = q.sharesOutstanding || rawIncome?.[0]?.weightedAverageShsOut || 0;
+  const mktCapVal = p.mktCap || p.marketCap || q.marketCap || price * reportedShares; // always in whole currency units
   const symbol    = currencySymbol(priceCurrency);
   const fB        = (n: number) => `${symbol}${compactAmount(n)}`;
 
@@ -543,16 +563,14 @@ export async function lookupTicker(
   const bs           = balanceSheet[0] ?? ({} as FMPBalanceSheet);
 
   // ── Debt & Cash ───────────────────────────────────────────────────────────
-  const sharesOut  = q.sharesOutstanding || inc[0]?.weightedAverageShsOut || 1;
+  const sharesOut  = reportedShares || 1;
   const totalDebt  = (bs.totalDebt || bs.longTermDebt || 0);
   const totalCash  = (bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0);
 
-  // ── ADR adjustment + Basic Earnings EPS ──────────────────────────────────
+  // ── Shares + Basic Earnings EPS ──────────────────────────────────────────
   // Derive TTM EPS from netIncome / shares (Basic Earnings), not quote.eps.
   // This reflects the company's actual profitability per share.
-  const adrRatio     = ADR_RATIO_TABLE[t] || 1;
-  const epsScale     = ADR_EPS_RATIO[t] ?? adrRatio;
-  const adrShares    = deriveShares(t, mktCapVal, price, sharesOut, log);
+  const adrShares    = deriveShares(mktCapVal, price, sharesOut);
   const rawNetIncome = inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0;
   const ttmEPS       = adrShares > 0 ? (rawNetIncome) / adrShares : 0;
 
@@ -563,18 +581,16 @@ export async function lookupTicker(
   );
 
   // ── Analyst estimates ─────────────────────────────────────────────────────
-  const today     = new Date();
-  const sortedEst = [...estimates].sort((a, b) => new Date(a.date ?? "").getTime() - new Date(b.date ?? "").getTime());
-  const futureEst = sortedEst.filter(e => new Date(e.date ?? "").getTime() >  today.getTime());
+  const futureEst = unreportedEstimates(estimates, rawIncome?.[0]?.date, new Date());
   const estFwd    = futureEst[0]    ?? null;   // EPS_T   (current fiscal year)
   const estFwd2   = futureEst[1]    ?? null;   // EPS_T+1 (next fiscal year)
   const estFwd3   = futureEst[2]    ?? null;   // EPS_T+2 (year after next)
 
-  // Normalize analyst EPS estimates to the current share count so dilution
-  // doesn't skew the blended yield.  epsOf returns per-share in price currency.
-  const epsOf = (e: FMPEstimate | null): number => ((e?.epsAvg || 0) * epsScale);
-  const epsOfBear = (e: FMPEstimate | null): number => ((e?.epsLow || 0) * epsScale);
-  const epsOfBull = (e: FMPEstimate | null): number => ((e?.epsHigh || 0) * epsScale);
+  // Per share in the price currency; 0 when missing. FMP's estimates for ADRs
+  // are already per ADR, so no ratio applies.
+  const epsOf = (e: FMPEstimate | null): number => e?.epsAvg || 0;
+  const epsOfBear = (e: FMPEstimate | null): number => e?.epsLow || 0;
+  const epsOfBull = (e: FMPEstimate | null): number => e?.epsHigh || 0;
 
   // Forward EPS: analyst consensus, normalized to current shares.
   const forwardEPS    = (estFwd ? epsOf(estFwd) : 0) || (ttmEPS > 0 ? ttmEPS * 1.1 : 0);
@@ -718,8 +734,9 @@ export async function lookupTicker(
   const epsTp2       = epsOf(estFwd3);    // EPS_T+2 (year after)
 
   let analystGrowth  = avgHistGrowth * 0.8;
-  if (epsT > 0 && epsTp1 > 0) {
-    analystGrowth = ((epsTp1 / epsT) - 1) * 100;           // G1
+  const estimatedG1 = epsT > 0 ? forecastGrowth(epsTp1, epsT) : null;
+  if (estimatedG1 != null) {
+    analystGrowth = estimatedG1;
   } else {
     // Revenue fallback when EPS estimates unavailable
     const estRev  = (estFwd?.revenueAvg  || 0);
@@ -733,13 +750,10 @@ export async function lookupTicker(
 
   // ── Forward growth components for variable rate sequence ─────────────────
   const fwdGrowthY1 = analystGrowth; // G1: (EPS_T+1 / EPS_T) - 1
-  let fwdGrowthY2: number | null = null;
   let fwdCAGRValue: number | null = null;
 
   // G2: (EPS_T+2 / EPS_T+1) - 1
-  if (epsTp1 > 0 && epsTp2 > 0) {
-    fwdGrowthY2 = ((epsTp2 / epsTp1) - 1) * 100;
-  }
+  const fwdGrowthY2 = estimatedG1 != null ? forecastGrowth(epsTp2, epsTp1) : null;
   // Terminal CAGR: annualized growth from EPS_T to EPS_T+2 (3-year span)
   if (epsT > 0 && epsTp2 > 0) {
     fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100;
@@ -765,14 +779,14 @@ export async function lookupTicker(
 
   if (epsT > 0) {
     // Bear: G1 = (epsLow_T+1 / epsAvg_T) - 1
-    if (epsTp1Bear > 0) fwdGrowthY1Bear = ((epsTp1Bear / epsT) - 1) * 100;
-    if (epsTp1Bear > 0 && epsTp2Bear > 0) fwdGrowthY2Bear = ((epsTp2Bear / epsTp1Bear) - 1) * 100;
+    fwdGrowthY1Bear = forecastGrowth(epsTp1Bear, epsT);
+    fwdGrowthY2Bear = forecastGrowth(epsTp2Bear, epsTp1Bear);
     if (epsTp2Bear > 0) fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100;
     else if (epsTp1Bear > 0) fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100;
 
     // Bull: G1 = (epsHigh_T+1 / epsAvg_T) - 1
-    if (epsTp1Bull > 0) fwdGrowthY1Bull = ((epsTp1Bull / epsT) - 1) * 100;
-    if (epsTp1Bull > 0 && epsTp2Bull > 0) fwdGrowthY2Bull = ((epsTp2Bull / epsTp1Bull) - 1) * 100;
+    fwdGrowthY1Bull = forecastGrowth(epsTp1Bull, epsT);
+    fwdGrowthY2Bull = forecastGrowth(epsTp2Bull, epsTp1Bull);
     if (epsTp2Bull > 0) fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100;
     else if (epsTp1Bull > 0) fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100;
   }
@@ -879,7 +893,7 @@ export async function lookupTicker(
   log(`✓ ${p.companyName} — ${p.sector} / ${p.industry}`);
   if (isConverted) log(`  ${currencyNote}`);
   log(`  Market Cap: ${fB(mktCapVal)}  |  Debt: ${fB(totalDebt)}  |  Cash: ${fB(totalCash)}`);
-  log(`  Shares: ${(adrShares / 1e9).toFixed(3)}B${adrRatio > 1 ? ` (ADR ${adrRatio}:1)` : ""}  |  TTM EPS: ${symbol}${f(ttmEPS)}  |  Fwd EPS: ${symbol}${forwardEPS.toFixed(2)}`);
+  log(`  Shares: ${(adrShares / 1e9).toFixed(3)}B  |  TTM EPS: ${symbol}${f(ttmEPS)}  |  Fwd EPS: ${symbol}${forwardEPS.toFixed(2)}`);
   log(`  Hist Growth: ${avgHistGrowth.toFixed(1)}%  |  Analyst Growth: ${analystGrowth.toFixed(1)}%  |  Fwd Div Yield: ${dividendYield.toFixed(2)}%`);
   log(`  Price: ${symbol}${f(price)}  |  200-SMA: ${sma200 ? symbol + f(sma200) : "N/A"}`);
 

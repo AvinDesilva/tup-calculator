@@ -61,8 +61,6 @@ export interface UseTickerFetchReturn {
   valuation: ValuationState;
   scorecard: ScorecardState;
   hasSearched: boolean;
-  strongBuyPrice: number | null;
-  buyPrice: number | null;
   guruData: GuruRadarData | null;
 
   priceHistory: HistoricalPricePoint[];
