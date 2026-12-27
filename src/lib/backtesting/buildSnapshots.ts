@@ -152,9 +152,9 @@ export function buildSnapshots(
       : null;
 
     // Clamp forward growth to reasonable range
-    const fwdGrowthY1Clamped = Math.max(-50, Math.min(200, fwdGrowthY1));
+    const fwdGrowthY1Clamped = Math.max(-50, Math.min(100, fwdGrowthY1));
     const fwdGrowthY2Clamped = fwdGrowthY2 != null
-      ? Math.max(-50, Math.min(200, fwdGrowthY2))
+      ? Math.max(-50, Math.min(100, fwdGrowthY2))
       : null;
 
     // ── 200-SMA ─────────────────────────────────────────────────────────────

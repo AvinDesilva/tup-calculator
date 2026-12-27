@@ -8,7 +8,7 @@ import type { LifecycleStage } from "../types.ts";
  *
  * Factors:
  *   1. Lifecycle stage → hold period (full-rate years before decay begins)
- *   2. Initial growth magnitude → base VDR tier
+ *   2. Lasting growth (20% at most, plus dividend yield) → base VDR tier
  *   3. Operating margin → margin modifier (wide moat = slower decay)
  *   4. Profitability → unprofitable companies' speculative growth fades faster
  *   5. Dividend yield → dynamic floor (dividend payers' total return fades less)
@@ -25,11 +25,22 @@ export const HOLD_PERIOD: Record<LifecycleStage, number> = {
   startup: 7, young_growth: 5, high_growth: 3, mature_growth: 5, mature_stable: 3, decline: 3,
 };
 
+/** Few companies grow earnings faster than this for ten years: about one in ten. */
+const LASTING_GROWTH = 0.20;
+
+/**
+ * Growth in one year, with very fast growth wearing off. Whatever part of
+ * `initial` is above 20% halves every year; the rest follows `fade`.
+ */
+export function limitFastGrowth(initial: number, year: number, fade: (lasting: number) => number): number {
+  const lasting = Math.min(initial, LASTING_GROWTH);
+  return fade(lasting) + (initial - lasting) * Math.pow(0.5, year - 1);
+}
+
 const MIN_VDR = 0.02;        // minimum 2pp/yr decay (as decimal)
 const BASE_FADE_FLOOR = 0.05; // 5% growth floor (as decimal)
 
 function vdrFactor(initial: number): number {
-  if (initial >= 0.40) return 0.20;   // hyper-growth: 20%
   if (initial >= 0.20) return 0.15;   // high-growth:  15%
   return 0.10;                        // moderate:     10%
 }

@@ -85,7 +85,7 @@ describe("growth fade", () => {
   it.each<[LifecycleStage | null, number]>([
     [null, 0], ["startup", 7], ["young_growth", 5], ["high_growth", 3], ["mature_growth", 5], ["mature_stable", 3], ["decline", 3],
   ])("%s holds for %d years, then loses 5 points a year", (stage, hold) => {
-    expect(rates(make(10, 50, { lifecycleStage: stage, decayMode: "ff" }), hold + 2)).toEqual([...Array(hold).fill(50), 45, 40]);
+    expect(rates(make(10, 20, { lifecycleStage: stage, decayMode: "ff" }), hold + 2)).toEqual([...Array(hold).fill(20), 15, 10]);
   });
   it("stops at 3% plus the dividend yield", () => {
     expect(rates(make(10, 10, { decayMode: "ff" }), 4)).toEqual([5, 3, 3, 3]);
@@ -95,12 +95,41 @@ describe("growth fade", () => {
   });
   it("variable model: faster for faster growers, thin margins and losses", () => {
     const vdr = (growth: number, over = {}) => rates(make(10, growth, { decayMode: "vdr", ...over }), 2);
-    expect(vdr(50)).toEqual([40, 30]); // 20% of the rate a year
-    expect(vdr(45, { operatingMargin: 25 })).toEqual([37.8, 30.6]); // × 0.8
-    expect(vdr(25, { operatingMargin: 2 })).toEqual([20.5, 16]); // 15% × 1.2
-    expect(vdr(24, { ttmEPS: -1, forwardEPS: 3 })).toEqual([19.5, 15]); // 15% × 1.25
+    // 20% loses 15% of itself a year; the 4 points above it halve: 4, then 2
+    expect(vdr(24)).toEqual([17 + 4, 14 + 2]);
+    expect(vdr(24, { operatingMargin: 25 })).toEqual([17.6 + 4, 15.2 + 2]); // × 0.8
+    expect(vdr(24, { operatingMargin: 2 })).toEqual([16.4 + 4, 12.8 + 2]); // × 1.2
+    expect(vdr(24, { ttmEPS: -1, forwardEPS: 3 })).toEqual([16.25 + 4, 12.5 + 2]); // × 1.25
     expect(vdr(10)).toEqual([8, 6]); // at least 2 points
     expect(vdr(6)).toEqual([5, 5]); // 5% floor
+  });
+});
+
+describe("very fast growth", () => {
+  it("halves the part above 20% every year, in both fade models", () => {
+    const over = { lifecycleStage: "startup" } as const; // holds the rest for 7 years
+    const expected = [60, 40, 30, 25, 22.5];
+    expect(rates(make(10, 60, { ...over, decayMode: "ff" }), 5)).toEqual(expected);
+    expect(rates(make(10, 60, { ...over, decayMode: "vdr" }), 5)).toEqual(expected);
+  });
+  it("wears off alongside the usual fade", () => {
+    // The first 20 points go 20, 20, 20, 15, 10; the other 40 go 40, 20, 10, 5, 2.5
+    expect(rates(make(10, 60, { lifecycleStage: "high_growth", decayMode: "ff" }), 5)).toEqual([60, 40, 30, 20, 12.5]);
+  });
+  it("leaves growth of 20% or less, and dividends, alone", () => {
+    const over = { lifecycleStage: "startup", decayMode: "ff" } as const;
+    expect(rates(make(10, 20, over), 3)).toEqual([20, 20, 20]);
+    expect(rates(make(10, 18, { ...over, dividendYield: 6 }), 3)).toEqual([24, 24, 24]);
+    expect(rates(make(10, 28, { ...over, dividendYield: 6 }), 3)).toEqual([34, 30, 28]);
+  });
+  it("lasts when the fade is switched off, and doesn't touch years set by hand", () => {
+    expect(rates(make(10, 60), 3)).toEqual([60, 60, 60]);
+    expect(rates(make(10, 60, { lifecycleStage: "startup", decayMode: "ff", growthOverrides: { 2: 90 } }), 3)).toEqual([60, 90, 30]);
+  });
+  it("counts towards the 10-year revenue warning only while it lasts", () => {
+    const over = { revenuePerShare: 2e11 }; // $200B growing 60%: $22T if it never slowed
+    expect(run(make(10, 60, over)).tamWarning).toBe(true);
+    expect(run(make(10, 60, { ...over, decayMode: "ff", lifecycleStage: "high_growth" })).tamWarning).toBe(false);
   });
 });
 

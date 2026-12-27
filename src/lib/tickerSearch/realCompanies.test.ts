@@ -12,12 +12,12 @@ import { toInputState } from "../verdictCard/toInputState.ts";
 // dividend at the old rate, because a jump that big is read as a one-off.
 const EXPECTED = {
   AAPL: { adj: 348.27, ttm: 9.10, fwd: 9.41, growth: 10.85, stage: "mature_growth", payback: 19, listed: 19 },
-  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 66.91, stage: "high_growth", payback: 5, listed: 5 },
+  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 66.91, stage: "high_growth", payback: 6, listed: 6 },
   JPM: { adj: 311.50, ttm: 21.48, fwd: 24.64, growth: 10.14, stage: "high_growth", payback: 10, listed: 10 },
   VZ: { adj: 90.52, ttm: 4.14, fwd: 5.05, growth: 9.44, stage: "mature_stable", payback: 12, listed: 8 },
   PFE: { adj: 36.15, ttm: 1.36, fwd: 3.05, growth: -2.44, stage: "decline", payback: 22, listed: 15 },
   INTC: { adj: 58.80, ttm: -0.05, fwd: 1.49, growth: 10.07, stage: "decline", payback: null, listed: null },
-  PLTR: { adj: 205.15, ttm: 0.70, fwd: 1.70, growth: 62.81, stage: "high_growth", payback: 10, listed: 10 },
+  PLTR: { adj: 205.15, ttm: 0.70, fwd: 1.70, growth: 62.81, stage: "high_growth", payback: 30, listed: 30 },
   MU: { adj: 726.36, ttm: 75.15, fwd: 179.75, growth: 22.20, stage: "high_growth", payback: 4, listed: 4 },
 };
 
@@ -112,6 +112,12 @@ describe("incomplete or unusual data", () => {
     expect(data.fwdGrowthY2Bear).toBe(-50);
     expect(data.fwdGrowthY1Bull).toBe(-50);
     expect(data.fwdGrowthY2Bull).toBe(50);
+  });
+  it("holds forecast growth to 100% a year", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 0.05), forecast(2027, 0.5, 0.04, 0.9), forecast(2028, 0.75)] }));
+    expect([data.fwdGrowthY1, data.fwdGrowthY2, data.fwdGrowthY1Bull]).toEqual([100, 50, 100]);
+    const revenueOnly = [{ date: "2026-12-31", revenueAvg: 1e9 }, { date: "2027-12-31", revenueAvg: 5e9 }];
+    expect((await lookup(like({ estimates: revenueOnly }))).fwdGrowthY1).toBe(100);
   });
   it("treats a zero forecast as missing, not as a collapse", async () => {
     const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5), forecast(2028, 0)] }));

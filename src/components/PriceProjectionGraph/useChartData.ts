@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useReducer } from "react";
-import { fixedFrictionGrowth } from "../../lib/companyScorecard/vdr.ts";
+import { fixedFrictionGrowth, limitFastGrowth } from "../../lib/companyScorecard/vdr.ts";
 import type { VDRContext } from "../../lib/companyScorecard/vdr.ts";
 import type { GrowthScenario, HistoricalPricePoint, LifecycleStage, TUPResult } from "../../lib/types.ts";
 import type { ChartPoint } from "./constants.ts";
@@ -103,12 +103,12 @@ export function useChartData(
     };
 
     // Price at each integer year y: anchors[y] = anchors[y-1] × (1 + G(y))
-    // G(y) = fixedFrictionGrowth(initialRate, y, ctx) — decays after hold period
+    // G(y) fades as in the payback calculation
     const buildAnchors = (initialRatePct: number): number[] => {
       const r0 = initialRatePct / 100;
       const anchors = [currentPrice];
       for (let y = 1; y <= projYears; y++) {
-        anchors.push(anchors[y - 1] * (1 + fixedFrictionGrowth(r0, y, ffCtx)));
+        anchors.push(anchors[y - 1] * (1 + limitFastGrowth(r0, y, lasting => fixedFrictionGrowth(lasting, y, ffCtx))));
       }
       return anchors;
     };

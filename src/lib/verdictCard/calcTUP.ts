@@ -1,6 +1,6 @@
 import { SAFETY_CAP, STD_THRESHOLD, PP_THRESHOLD, DEEP_DISCOUNT_FACTOR, FAIR_PRICE_FACTOR } from "../constants.ts";
 import type { InputState, Mode, TUPResult, TUPRow, VerdictKey } from "../types.ts";
-import { fadedGrowth, fixedFrictionGrowth, type VDRContext } from "../companyScorecard/vdr.ts";
+import { fadedGrowth, fixedFrictionGrowth, limitFastGrowth, type VDRContext } from "../companyScorecard/vdr.ts";
 
 /** What the adjusted price adds to the share price for debt, less cash. */
 export function netDebtPerShare(inp: Pick<InputState, "debt" | "cash" | "shares" | "isFinancial">): number {
@@ -82,8 +82,6 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
   }
 
   const fallingKnife = currentPrice > 0 && sma200 > 0 && currentPrice < sma200;
-  const impliedRev10 = revenuePerShare * shares * Math.pow(1 + gr, 10);
-  const tamWarning   = impliedRev10 > 5e12;
 
   // Build VDR context for multi-factor lifecycle fade
   const vdrCtx: VDRContext = {
@@ -101,9 +99,10 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
     if (growthOverrides && growthOverrides[y] !== undefined) {
       yearGr = growthOverrides[y] / 100;
     } else {
-      yearGr = decayMode === "vdr" ? fadedGrowth(grTerminal, y, vdrCtx)
-             : decayMode === "ff"  ? fixedFrictionGrowth(grTerminal, y, vdrCtx)
-             : grTerminal;
+      const fade = decayMode === "vdr" ? fadedGrowth : fixedFrictionGrowth;
+      // The limit is on earnings growth, so the dividend yield is added to the part that lasts
+      yearGr = decayMode === "none" ? grTerminal
+             : limitFastGrowth(grTerminal - divBonus, y, lasting => fade(lasting + divBonus, y, vdrCtx));
     }
     eps *= Math.max(0, 1 + yearGr); // earnings can shrink to nothing, not flip sign
     const annual = y >= startYr ? eps : 0;
@@ -111,6 +110,9 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
     rows.push({ year: y, growthRate: yearGr * 100, annual, cum, remaining: Math.max(0, paybackTarget - cum) });
     if (cum >= paybackTarget && !payback) payback = y;
   }
+
+  const impliedRev10 = rows.slice(0, 10).reduce((rev, r) => rev * Math.max(0, 1 + r.growthRate / 100), revenuePerShare * shares);
+  const tamWarning   = impliedRev10 > 5e12;
 
   // Override payback to null when calculation is meaningless
   if (paybackNote) payback = null;

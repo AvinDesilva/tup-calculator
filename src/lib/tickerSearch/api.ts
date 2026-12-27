@@ -333,14 +333,16 @@ export function unreportedEstimates(estimates: FMPEstimate[], lastReportedYearEn
   return estimates.filter(e => time(e.date) > cutoff).sort((a, b) => time(a.date) - time(b.date));
 }
 
+const MAX_GROWTH = 100; // % a year, for past and forecast growth alike
+const holdGrowth = (rate: number) => Math.max(-MAX_GROWTH, Math.min(MAX_GROWTH, rate));
+
 /**
- * Growth in % from one forecast to the next; null if either is missing.
- * Growth into, out of or between losses has no true rate, so it is held to ±100%.
+ * Growth in % from one forecast to the next; null if either is missing. Held to
+ * ±100%: beyond that, one of the two years is close to zero or a loss.
  */
 function forecastGrowth(next: number, prev: number): number | null {
   if (!next || !prev) return null;
-  const rate = ((next - prev) / Math.abs(prev)) * 100;
-  return next > 0 && prev > 0 ? rate : Math.max(-100, Math.min(100, rate));
+  return holdGrowth(((next - prev) / Math.abs(prev)) * 100);
 }
 
 export interface EarningsData {
@@ -649,7 +651,7 @@ export async function lookupTicker(
   // Walks inward from the oldest year toward the most recent, looking for
   // the nearest positive-EPS anchor that yields |CAGR| ≤ 100%.
   // Requires at least 2 compounding periods to be meaningful.
-  const CAGR_CAP = 100; // % — beyond this, the anchor is likely a low-base outlier
+  const CAGR_CAP = MAX_GROWTH; // beyond this, the anchor is likely a low-base outlier
   const anchoredCAGR = (targetIdx: number): { rate: number; span: number } | null => {
     const end = epsHistory[0];
     if (end <= 0) return null;
@@ -742,9 +744,9 @@ export async function lookupTicker(
     const estRev  = (estFwd?.revenueAvg  || 0);
     const estRev2 = (estFwd2?.revenueAvg || 0);
     if (estRev2 > 0 && estRev > 0) {
-      analystGrowth = ((estRev2 / estRev) - 1) * 100;
+      analystGrowth = holdGrowth(((estRev2 / estRev) - 1) * 100);
     } else if (estRev > 0 && latestRevenue > 0) {
-      analystGrowth = ((estRev - latestRevenue) / latestRevenue) * 100;
+      analystGrowth = holdGrowth(((estRev - latestRevenue) / latestRevenue) * 100);
     }
   }
 
