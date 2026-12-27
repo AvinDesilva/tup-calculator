@@ -29,8 +29,8 @@ const market = (n: number, matches: number[]) =>
 const FILTERS: RollFilters = { marketCap: ["Large"], sector: "Technology", exchange: [], indexEtf: "", tupRange: ["10–12"] };
 
 describe("matchesTupRange", () => {
-  it("treats ≤9 as everything up to 9, including ≤7", () => {
-    expect([3, 7, 9, 10].map(pb => matchesTupRange(pb, ["≤9"]))).toEqual([true, true, true, false]);
+  it("keeps 7 and under out of the 8–9 range", () => {
+    expect([3, 7, 8, 9, 10].map(pb => matchesTupRange(pb, ["8–9"]))).toEqual([false, false, true, true, false]);
   });
   it("never matches a missing payback", () => {
     expect(matchesTupRange(null, [])).toBe(false);
@@ -137,6 +137,13 @@ describe("suggestBroaderFilters", () => {
     ]);
     expect(s[1].filters).toEqual({ ...FILTERS, marketCap: ["Large", "Mid"] });
     expect(FILTERS.marketCap).toEqual(["Large"]);
+  });
+
+  it("never pushes the ≤7 range", async () => {
+    const memory = new DiceMemory(null);
+    memory.recordPayback("A", 5);
+    const s = await suggestBroaderFilters({ ...FILTERS, tupRange: ["8–9"] }, ["A"], memory, async () => []);
+    expect(s).toEqual([]);
   });
 
   it("suggests nothing when no filters are set", async () => {
