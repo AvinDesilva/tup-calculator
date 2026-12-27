@@ -262,7 +262,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
           setIsFilterOpen(false);
           clearResults();
           showTicker(outcome.ticker, outcome.data);
-          setDiceStatus({ kind: "match", stats, recent: diceMemory.recentSeen(RECENT_ROLLS) });
+          setDiceStatus({ kind: "match", recent: diceMemory.recentSeen(RECENT_ROLLS) });
           break;
         case "paused":
         case "exhausted":
