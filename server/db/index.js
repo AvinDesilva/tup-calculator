@@ -53,6 +53,13 @@ function initDB() {
     console.log("[db] Migrated schema to v2 (search_history)");
   }
 
+  // schema.sql stays at v2, so new databases get the column here as well.
+  if (version < 3) {
+    conn.exec("ALTER TABLE watchlist_items ADD COLUMN currency TEXT");
+    conn.pragma("user_version = 3");
+    console.log("[db] Migrated schema to v3 (watchlist currency)");
+  }
+
   return conn;
 }
 

@@ -26,6 +26,7 @@ router.get("/", (req, res) => {
       verdict: row.verdict,
       sma200Cleared: !!row.sma200_cleared,
       currentPrice: row.current_price,
+      currency: row.currency,
       sma200: row.sma200,
       adjPrice: row.adj_price,
       growthRate: row.growth_rate,
@@ -40,6 +41,7 @@ router.get("/", (req, res) => {
 
 router.post("/", (req, res) => {
   const { ticker, companyName, paybackYears, verdict, sma200Cleared, currentPrice, sma200, adjPrice, growthRate, epsBase } = req.body || {};
+  const currency = /^[A-Z]{3}$/.test(req.body?.currency) ? req.body.currency : null;
 
   if (!ticker || !companyName) {
     return res.status(400).json({ error: "ticker and companyName are required" });
@@ -54,8 +56,8 @@ router.post("/", (req, res) => {
 
   try {
     db.prepare(`
-      INSERT INTO watchlist_items (user_id, ticker, company_name, payback_years, verdict, sma200_cleared, current_price, sma200, adj_price, growth_rate, eps_base)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO watchlist_items (user_id, ticker, company_name, payback_years, verdict, sma200_cleared, current_price, sma200, adj_price, growth_rate, eps_base, currency)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       req.userId,
       ticker.toUpperCase(),
@@ -68,6 +70,7 @@ router.post("/", (req, res) => {
       adjPrice ?? null,
       growthRate ?? null,
       epsBase ?? null,
+      currency,
     );
   } catch (e) {
     if (e.message.includes("UNIQUE constraint")) {
@@ -87,6 +90,7 @@ router.post("/", (req, res) => {
     verdict: item.verdict,
     sma200Cleared: !!item.sma200_cleared,
     currentPrice: item.current_price,
+    currency: item.currency,
     sma200: item.sma200,
     adjPrice: item.adj_price,
     growthRate: item.growth_rate,
@@ -101,6 +105,7 @@ router.post("/", (req, res) => {
 router.put("/:ticker", (req, res) => {
   const ticker = req.params.ticker.toUpperCase();
   const { paybackYears, verdict, sma200Cleared, currentPrice, sma200, adjPrice, growthRate, epsBase } = req.body || {};
+  const currency = /^[A-Z]{3}$/.test(req.body?.currency) ? req.body.currency : null;
 
   const db = getDB();
   const existing = db.prepare(
@@ -119,6 +124,7 @@ router.put("/:ticker", (req, res) => {
         adj_price = COALESCE(?, adj_price),
         growth_rate = COALESCE(?, growth_rate),
         eps_base = COALESCE(?, eps_base),
+        currency = COALESCE(?, currency),
         updated_at = datetime('now')
     WHERE user_id = ? AND ticker = ?
   `).run(
@@ -130,6 +136,7 @@ router.put("/:ticker", (req, res) => {
     adjPrice ?? null,
     growthRate ?? null,
     epsBase ?? null,
+    currency,
     req.userId,
     ticker,
   );

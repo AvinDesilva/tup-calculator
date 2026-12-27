@@ -1,7 +1,9 @@
-import { ADR_RATIO_TABLE, ADR_EPS_RATIO, ADR_FINANCIALS_CCY, COUNTRY_CCY, EXCHANGE_CCY, FALLBACK_FX, MKTCAP_RANGES } from "../constants.ts";
+import { ADR_RATIO_TABLE, ADR_EPS_RATIO, ADR_FINANCIALS_CCY, COUNTRY_CCY, MKTCAP_RANGES } from "../constants.ts";
 import { PACE_BURST, PACE_PER_SECOND } from "../../hooks/diceRoll.constants.ts";
 import { RequestPacer } from "../diceRoll/pacer.ts";
-import { f, fB } from "../utils.ts";
+import { f, compactAmount } from "../utils.ts";
+import { listingCurrency, fallbackRate, convertStatements, currencySymbol } from "../currency.ts";
+import type { FxRates } from "../currency.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
   TickerData, HistoricalPricePoint, RollFilters, ExchangeFilter,
@@ -134,6 +136,8 @@ export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
     if (res.status === 401) throw new Error("Invalid API key.");
+    // Statements for most exchanges outside the US, UK and Canada need a higher FMP plan
+    if (res.status === 402) throw new Error("Market data for this stock isn't available here. US, London and Toronto listings are covered.");
     if (res.status === 429) throw new RateLimitError(parseRetryAfter(res, body));
     if (res.status === 404) { console.warn(`[fetchFMP] 404 /${endpoint}`); }
     else { console.error(`[fetchFMP] FAIL ${res.status} /${endpoint}`, body); }
@@ -355,6 +359,39 @@ export async function lookupTickerForScreen(ticker: string): Promise<TickerData 
   return lookupTicker(t, () => {}, { income: income ?? [], estimates: estimates ?? [] });
 }
 
+// ─── Exchange rates ───────────────────────────────────────────────────────────
+
+const _fxCache = new Map<string, number>(); // for this page load
+
+async function fetchPair(from: string, to: string): Promise<number | null> {
+  const data = await fetchFMP<Array<{ price?: number }>>(`quote?symbol=${from}${to}`).catch(e => {
+    // A missing pair is fine, but callers need to know about rate limits
+    if (e instanceof RateLimitError) throw e;
+    return [];
+  });
+  const rate = data?.[0]?.price;
+  return rate != null && rate > 0 ? rate : null;
+}
+
+/** Live rate, directly or through USD, else an approximate built-in one. */
+async function fetchFxRate(from: string, to: string): Promise<{ rate: number; live: boolean } | null> {
+  const key = `${from}${to}`;
+  const cached = _fxCache.get(key);
+  if (cached) return { rate: cached, live: true };
+
+  let rate = await fetchPair(from, to);
+  if (rate == null && from !== "USD" && to !== "USD") {
+    const [a, b] = await Promise.all([fetchPair(from, "USD"), fetchPair("USD", to)]);
+    rate = a != null && b != null ? a * b : null;
+  }
+  if (rate != null) {
+    _fxCache.set(key, rate);
+    return { rate, live: true };
+  }
+  const approx = fallbackRate(from, to);
+  return approx != null ? { rate: approx, live: false } : null;
+}
+
 // ─── Main data fetch ──────────────────────────────────────────────────────────
 
 /**
@@ -375,7 +412,7 @@ export async function lookupTicker(
 
   log(`Fetching data for ${t} from FMP endpoints...`);
 
-  const [profile, quote, balanceSheet, income, estimates, divHistory, cashFlows, histData] = await Promise.all([
+  const [profile, quote, rawBalanceSheet, rawIncome, rawEstimates, divHistory, rawCashFlows, histData] = await Promise.all([
     // 1) Company Profile
     fetchFMP<FMPProfile[]>(`profile?symbol=${t}`).then(d => { log("  ✓ /profile — company info, market cap"); return d; }),
 
@@ -439,125 +476,95 @@ export async function lookupTicker(
 
   const p   = profile[0];
   const q   = quote[0];
-  const bs  = balanceSheet?.[0] ?? ({} as FMPBalanceSheet);
-  const inc = income ?? [];
+  const rawBs = rawBalanceSheet?.[0] ?? ({} as FMPBalanceSheet);
 
   // ── Currency normalisation ────────────────────────────────────────────────
-  const exchange        = (p.exchangeShortName || p.exchange || "").toUpperCase();
-  const priceCurrency   = EXCHANGE_CCY[exchange] || p.currency || "USD";
-  // ADR override: FMP may report "USD" for NYSE-listed ADRs, but financials
-  // are in the home currency (e.g. TSM balance sheet is TWD).
-  let financialsCurrency = ADR_FINANCIALS_CCY[t] || inc[0]?.reportingCurrency || p.currency || "USD";
+  // Everything ends up in the currency the stock is priced in. Prices quoted in
+  // pence or cents are scaled up, and company accounts are converted.
+  const exchange = (p.exchangeShortName || p.exchange || "").toUpperCase();
+  const { code: priceCurrency, priceUnit } = listingCurrency(p.currency, exchange);
+  const price     = (q.price || p.price || 0) * priceUnit;
+  const sma200    = (q.priceAvg200 || 0) * priceUnit;
+  const mktCapVal = p.mktCap || p.marketCap || q.marketCap || 0; // always in whole currency units
+  const symbol    = currencySymbol(priceCurrency);
+  const fB        = (n: number) => `${symbol}${compactAmount(n)}`;
 
-  const mktCapVal = p.mktCap || q.marketCap || 0;
+  const reported = rawIncome?.[0]?.reportedCurrency || rawBs.reportedCurrency;
+  let financialsCurrency = reported || ADR_FINANCIALS_CCY[t] || priceCurrency;
 
-  // Generic ADR currency inference: FMP sometimes reports "USD" for US-listed
-  // ADRs whose financials are in a foreign currency (e.g. TAK → JPY).
-  // When the reported currencies match but the company's home country implies
-  // otherwise, use a magnitude check to confirm conversion is needed.
-  if (financialsCurrency === priceCurrency && !ADR_FINANCIALS_CCY[t] && p.country) {
-    const impliedCcy = COUNTRY_CCY[p.country];
-    if (impliedCcy && impliedCcy !== priceCurrency) {
-      const rawDebt = bs.totalDebt || bs.longTermDebt || 0;
-      const rawCash = bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0;
-      // Values >50× market cap are impossible in USD — confirms foreign currency.
-      if (mktCapVal > 0 && (rawDebt > mktCapVal * 50 || rawCash > mktCapVal * 50)) {
-        log(`  ⚠ Country-implied currency override: FMP reported "${priceCurrency}" but ${p.country} → "${impliedCcy}" (debt=${rawDebt.toExponential(2)}, mktCap=${mktCapVal.toExponential(2)})`);
-        financialsCurrency = impliedCcy;
-      }
+  // With no reported currency to go by, a debt or cash pile over 50× market cap
+  // means the accounts are really in the company's home currency.
+  const homeCcy = p.country ? COUNTRY_CCY[p.country] : undefined;
+  if (!reported && !ADR_FINANCIALS_CCY[t] && homeCcy && homeCcy !== priceCurrency && mktCapVal > 0) {
+    const rawDebt = rawBs.totalDebt || rawBs.longTermDebt || 0;
+    const rawCash = rawBs.cashAndShortTermInvestments || rawBs.cashAndCashEquivalents || 0;
+    if (rawDebt > mktCapVal * 50 || rawCash > mktCapVal * 50) {
+      log(`  ⚠ Accounts look like ${homeCcy}, not ${priceCurrency} — converting`);
+      financialsCurrency = homeCcy;
     }
   }
 
-  if (import.meta.env.DEV) console.log(`[TUP FX] ticker=${t} exchange=${exchange} priceCurrency=${priceCurrency} financialsCurrency=${financialsCurrency}`);
-
-  let fxRate = 1;
   let isConverted = false;
   let currencyNote = "";
-
-  if (priceCurrency !== financialsCurrency) {
-    const fxSymbol = `${financialsCurrency}${priceCurrency}`;
-    try {
-      // FMP's stable API exposes forex pairs through /quote with a query-string
-      // symbol — the legacy /fx and path-style /quote/{pair} endpoints both
-      // return 404/400 on stable and were polluting the console.
-      // Swallow benign FX failures (404/empty), but let RateLimitError propagate
-      // so dice-roll callers can classify the failure correctly.
-      const fxData = await fetchFMP<Array<{ price?: number; bid?: number; ask?: number }>>(`quote?symbol=${fxSymbol}`).catch(e => {
-        if (e instanceof RateLimitError) throw e;
-        return [];
-      });
-      let rate    = fxData?.[0]?.price ?? fxData?.[0]?.bid ?? fxData?.[0]?.ask;
-      if (!(rate != null && rate > 0) && FALLBACK_FX[fxSymbol]) {
-        rate = FALLBACK_FX[fxSymbol];
-        log(`  ⚠ FX API returned no rate — using hardcoded ${fxSymbol} fallback: ${rate}`);
-      }
-      if (import.meta.env.DEV) console.log(`[TUP FX] ${fxSymbol} rate=${rate} raw=`, fxData?.[0]);
-      if (rate != null && rate > 0) {
-        fxRate       = rate;
-        isConverted  = true;
-        currencyNote = `${financialsCurrency} → ${priceCurrency} @ ${rate.toFixed(4)}`;
-        log(`  ✓ FX ${fxSymbol}: ${rate.toFixed(6)} — financials converted to ${priceCurrency}`);
-      } else {
-        log(`  ⚠ FX rate unavailable for ${fxSymbol} — proceeding with unconverted values`);
-      }
-    } catch (e) {
-      if (import.meta.env.DEV) console.error(`[TUP FX] fetch error for ${fxSymbol}:`, e);
-      const fallbackRate = FALLBACK_FX[`${financialsCurrency}${priceCurrency}`];
-      if (fallbackRate) {
-        fxRate       = fallbackRate;
-        isConverted  = true;
-        currencyNote = `${financialsCurrency} → ${priceCurrency} @ ${fallbackRate.toFixed(4)} (hardcoded)`;
-        log(`  ⚠ FX fetch failed — applied hardcoded ${financialsCurrency}${priceCurrency}: ${fallbackRate}`);
-      } else {
-        log(`  ⚠ FX fetch failed — proceeding with unconverted values`);
-      }
+  let currencyMismatchWarning = "";
+  const fxRates: FxRates = {};
+  if (financialsCurrency !== priceCurrency) {
+    const fx = await fetchFxRate(financialsCurrency, priceCurrency);
+    if (fx) {
+      fxRates[financialsCurrency] = fx.rate;
+      isConverted  = true;
+      currencyNote = `Accounts converted from ${financialsCurrency} to ${priceCurrency} at ${fx.rate.toPrecision(4)}${fx.live ? "" : " (approximate rate)"}`;
+      log(`  ✓ ${currencyNote}`);
+    } else {
+      currencyMismatchWarning = `This company reports in ${financialsCurrency} but trades in ${priceCurrency}, and no exchange rate was available. The figures below are not converted.`;
+      log(`  ⚠ ${currencyMismatchWarning}`);
     }
   }
+  fxRates[financialsCurrency] ??= 1;
+  fxRates[priceCurrency]      ??= 1;
+
+  // Some companies switched reporting currency part-way through their history
+  // (Diageo went from GBP to USD), so older rows can need a rate of their own.
+  const olderCurrencies = new Set(
+    [rawIncome, rawBalanceSheet, rawCashFlows].flatMap(rows => (Array.isArray(rows) ? rows : []).map(row => row.reportedCurrency))
+  );
+  for (const ccy of olderCurrencies) {
+    if (!ccy || fxRates[ccy] != null) continue;
+    const fx = await fetchFxRate(ccy, priceCurrency);
+    if (fx) fxRates[ccy] = fx.rate;
+    else log(`  ⚠ No exchange rate for ${ccy} — leaving out the years reported in it`);
+  }
+
+  // From here on every amount is in priceCurrency.
+  const inc          = convertStatements(rawIncome, fxRates, financialsCurrency);
+  const balanceSheet = convertStatements(rawBalanceSheet, fxRates, financialsCurrency);
+  const cashFlows    = convertStatements(rawCashFlows, fxRates, financialsCurrency);
+  const estimates    = convertStatements(rawEstimates, fxRates, financialsCurrency);
+  const bs           = balanceSheet[0] ?? ({} as FMPBalanceSheet);
 
   // ── Debt & Cash ───────────────────────────────────────────────────────────
   const sharesOut  = q.sharesOutstanding || inc[0]?.weightedAverageShsOut || 1;
-  let totalDebt    = (bs.totalDebt || bs.longTermDebt || 0) * fxRate;
-  let totalCash    = (bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0) * fxRate;
-
-  // Sanity check: debt >5× market cap for a profitable company → likely unconverted
-  let currencyMismatchWarning = "";
-  if (mktCapVal > 0 && totalDebt > mktCapVal * 5 && (inc[0]?.netIncome || 0) > 0 && fxRate === 1 && priceCurrency !== financialsCurrency) {
-    const fxKey    = `${financialsCurrency}${priceCurrency}`;
-    const emergency = FALLBACK_FX[fxKey] || 0;
-    if (emergency > 0) {
-      const prevDebt = totalDebt;
-      totalDebt    = totalDebt * emergency;
-      totalCash    = totalCash * emergency;
-      fxRate       = emergency;
-      isConverted  = true;
-      currencyNote = `${financialsCurrency} → ${priceCurrency} @ ${emergency.toFixed(4)} (emergency fallback)`;
-      currencyMismatchWarning = `Currency Mismatch — Debt was ${fB(prevDebt)} (${financialsCurrency} unconverted). Emergency ${fxKey} rate ${emergency} applied.`;
-      log(`  ⚠ ${currencyMismatchWarning}`);
-    } else {
-      currencyMismatchWarning = `Currency Mismatch Suspected — Debt (${fB(totalDebt)}) is ${(totalDebt / mktCapVal).toFixed(0)}× Market Cap. Manual check advised.`;
-      log(`  ⚠ ${currencyMismatchWarning}`);
-    }
-  }
+  const totalDebt  = (bs.totalDebt || bs.longTermDebt || 0);
+  const totalCash  = (bs.cashAndShortTermInvestments || bs.cashAndCashEquivalents || 0);
 
   // ── ADR adjustment + Basic Earnings EPS ──────────────────────────────────
   // Derive TTM EPS from netIncome / shares (Basic Earnings), not quote.eps.
   // This reflects the company's actual profitability per share.
   const adrRatio     = ADR_RATIO_TABLE[t] || 1;
   const epsScale     = ADR_EPS_RATIO[t] ?? adrRatio;
-  const price        = q.price || p.price || 0;
   const adrShares    = deriveShares(t, mktCapVal, price, sharesOut, log);
   const rawNetIncome = inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0;
-  const ttmEPS       = adrShares > 0 ? (rawNetIncome * fxRate) / adrShares : 0;
+  const ttmEPS       = adrShares > 0 ? (rawNetIncome) / adrShares : 0;
 
   if (import.meta.env.DEV) console.log(
     `[TUP EPS] ${t} | netIncome=${rawNetIncome} sharesOut=${sharesOut} adrShares=${adrShares.toFixed(0)}` +
-    ` | netIncome_${priceCurrency}=${(rawNetIncome * fxRate).toFixed(0)}` +
+    ` | netIncome_${priceCurrency}=${(rawNetIncome).toFixed(0)}` +
     ` | ÷adrShares → finalEPS=${ttmEPS.toFixed(4)} ${priceCurrency}`
   );
 
   // ── Analyst estimates ─────────────────────────────────────────────────────
   const today     = new Date();
-  const sortedEst = [...(estimates || [])].sort((a, b) => new Date(a.date ?? "").getTime() - new Date(b.date ?? "").getTime());
+  const sortedEst = [...estimates].sort((a, b) => new Date(a.date ?? "").getTime() - new Date(b.date ?? "").getTime());
   const futureEst = sortedEst.filter(e => new Date(e.date ?? "").getTime() >  today.getTime());
   const estFwd    = futureEst[0]    ?? null;   // EPS_T   (current fiscal year)
   const estFwd2   = futureEst[1]    ?? null;   // EPS_T+1 (next fiscal year)
@@ -565,13 +572,13 @@ export async function lookupTicker(
 
   // Normalize analyst EPS estimates to the current share count so dilution
   // doesn't skew the blended yield.  epsOf returns per-share in price currency.
-  const epsOf = (e: FMPEstimate | null): number => ((e?.epsAvg || 0) * epsScale) * fxRate;
-  const epsOfBear = (e: FMPEstimate | null): number => ((e?.epsLow || 0) * epsScale) * fxRate;
-  const epsOfBull = (e: FMPEstimate | null): number => ((e?.epsHigh || 0) * epsScale) * fxRate;
+  const epsOf = (e: FMPEstimate | null): number => ((e?.epsAvg || 0) * epsScale);
+  const epsOfBear = (e: FMPEstimate | null): number => ((e?.epsLow || 0) * epsScale);
+  const epsOfBull = (e: FMPEstimate | null): number => ((e?.epsHigh || 0) * epsScale);
 
   // Forward EPS: analyst consensus, normalized to current shares.
   const forwardEPS    = (estFwd ? epsOf(estFwd) : 0) || (ttmEPS > 0 ? ttmEPS * 1.1 : 0);
-  const latestRevenue = (inc[0]?.revenue || 0) * fxRate;
+  const latestRevenue = (inc[0]?.revenue || 0);
   const revenuePerShare = adrShares > 0 ? latestRevenue / adrShares : 0;
 
   // ── Historical EPS growth — per-share basis (net income ÷ shares) ────────
@@ -580,7 +587,7 @@ export async function lookupTicker(
   // sanitizedNetIncome cross-checks against epsDiluted to guard against
   // corrupted netIncome values from FMP.
   const epsHistory = inc.map(y => {
-    const ni = sanitizedNetIncome(y, sharesOut) * fxRate;
+    const ni = sanitizedNetIncome(y, sharesOut);
     const sh = y.weightedAverageShsOutDil || y.weightedAverageShsOut || sharesOut;
     return sh > 0 ? ni / sh : 0;
   });
@@ -715,8 +722,8 @@ export async function lookupTicker(
     analystGrowth = ((epsTp1 / epsT) - 1) * 100;           // G1
   } else {
     // Revenue fallback when EPS estimates unavailable
-    const estRev  = (estFwd?.revenueAvg  || 0) * fxRate;
-    const estRev2 = (estFwd2?.revenueAvg || 0) * fxRate;
+    const estRev  = (estFwd?.revenueAvg  || 0);
+    const estRev2 = (estFwd2?.revenueAvg || 0);
     if (estRev2 > 0 && estRev > 0) {
       analystGrowth = ((estRev2 / estRev) - 1) * 100;
     } else if (estRev > 0 && latestRevenue > 0) {
@@ -781,26 +788,27 @@ export async function lookupTicker(
   }
 
   // ── Forward Dividend Yield ────────────────────────────────────────────────
-  const livePrice = q.price || p.price || 0;
+  // Dividends and quotes share the listing's own units (pence and pence), so
+  // the raw price gives the right yield and no conversion applies.
   const { dividendYield, divNote } = resolveDividendYield({
-    divHistory, quote: q, profile: p, livePrice, epsScale, fxRate, log,
+    divHistory, quote: q, profile: p, livePrice: q.price || p.price || 0, epsScale: 1, fxRate: 1, log,
   });
 
   // ── Valuation indicators ──────────────────────────────────────────────────
   const blendedGrowth   = fallbackHistGrowth;
   const peterLynchRatio = ttmEPS > 0 && blendedGrowth > 0
-    ? ((q.price || p.price || 0) / ttmEPS) / blendedGrowth
+    ? (price / ttmEPS) / blendedGrowth
     : null;
 
   // Piotroski F-Score
   const bs0 = bs;
-  const bs1: FMPBalanceSheet = balanceSheet?.[1] ?? ({} as FMPBalanceSheet);
+  const bs1: FMPBalanceSheet = balanceSheet[1] ?? ({} as FMPBalanceSheet);
   let piotroski: number | null = null;
   const ta0 = bs0.totalAssets || 0;
   const ta1  = bs1.totalAssets || 0;
   const inc0 = inc[0] ?? {};
   const inc1 = inc[1] ?? {};
-  const cf0  = (Array.isArray(cashFlows) ? cashFlows[0] : null) ?? ({} as FMPCashFlow);
+  const cf0  = cashFlows[0] ?? ({} as FMPCashFlow);
   if (ta0 > 0) {
     let fs = 0;
 
@@ -843,26 +851,26 @@ export async function lookupTicker(
 
   // ── Derived financial ratios (used by GuruRadar) ──────────────────────────
   const equity_raw = bs0.totalStockholdersEquity || 0;
-  const equity_fx  = equity_raw * fxRate;
+  const equity_fx  = equity_raw;
   const beta_val: number | null = p.beta ?? null;
   const tcl0_r = bs0.totalCurrentLiabilities || 0;
   const tca0_r = bs0.totalCurrentAssets || 0;
   const currentRatio: number | null = tcl0_r > 0 ? tca0_r / tcl0_r : null;
   const debtToEquity: number | null = equity_fx > 0 ? totalDebt / equity_fx : null;
-  const netIncomeForRatios = (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0) * fxRate;
+  const netIncomeForRatios = (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0);
   const returnOnEquity: number | null = equity_fx > 0 ? netIncomeForRatios / equity_fx : null;
-  const returnOnAssets: number | null = ta0 > 0 ? netIncomeForRatios / (ta0 * fxRate) : null;
-  const grossMargin: number | null = latestRevenue > 0 ? ((inc[0]?.grossProfit || 0) * fxRate) / latestRevenue : null;
+  const returnOnAssets: number | null = ta0 > 0 ? netIncomeForRatios / (ta0) : null;
+  const grossMargin: number | null = latestRevenue > 0 ? ((inc[0]?.grossProfit || 0)) / latestRevenue : null;
   const profitMargin: number | null = latestRevenue > 0 ? netIncomeForRatios / latestRevenue : null;
   const bookValuePerShare: number | null = adrShares > 0 ? equity_fx / adrShares : null;
   const peRatio: number | null = ttmEPS > 0 ? price / ttmEPS : null;
   const pbRatio: number | null = bookValuePerShare != null && bookValuePerShare > 0 ? price / bookValuePerShare : null;
-  const fcf0_val = Array.isArray(cashFlows) ? cashFlows[0] : null;
+  const fcf0_val = cashFlows[0];
   const freeCashFlowPerShare: number | null = adrShares > 0 && fcf0_val?.freeCashFlow != null
-    ? (fcf0_val.freeCashFlow * fxRate) / adrShares : null;
+    ? (fcf0_val.freeCashFlow) / adrShares : null;
 
   // ── Target margin & breakeven ─────────────────────────────────────────────
-  const netIncome    = (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0) * fxRate;
+  const netIncome    = (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0);
   const netMargin    = latestRevenue > 0 ? (netIncome / latestRevenue) * 100 : 0;
   const targetMargin = netMargin > 0 ? Math.min(netMargin * 1.2, 40) : 15;
   const breakEvenYear = netIncome > 0 ? 0 : 2;
@@ -870,19 +878,19 @@ export async function lookupTicker(
   log("");
   log(`✓ ${p.companyName} — ${p.sector} / ${p.industry}`);
   if (isConverted) log(`  ${currencyNote}`);
-  log(`  Market Cap: ${fB(p.mktCap || 0)}  |  Debt: ${fB(totalDebt)}  |  Cash: ${fB(totalCash)}`);
-  log(`  Shares: ${(adrShares / 1e9).toFixed(3)}B${adrRatio > 1 ? ` (ADR ${adrRatio}:1)` : ""}  |  TTM EPS: $${f(ttmEPS)}  |  Fwd EPS: $${forwardEPS.toFixed(2)}`);
+  log(`  Market Cap: ${fB(mktCapVal)}  |  Debt: ${fB(totalDebt)}  |  Cash: ${fB(totalCash)}`);
+  log(`  Shares: ${(adrShares / 1e9).toFixed(3)}B${adrRatio > 1 ? ` (ADR ${adrRatio}:1)` : ""}  |  TTM EPS: ${symbol}${f(ttmEPS)}  |  Fwd EPS: ${symbol}${forwardEPS.toFixed(2)}`);
   log(`  Hist Growth: ${avgHistGrowth.toFixed(1)}%  |  Analyst Growth: ${analystGrowth.toFixed(1)}%  |  Fwd Div Yield: ${dividendYield.toFixed(2)}%`);
-  log(`  Price: $${q.price}  |  200-SMA: $${q.priceAvg200 || "N/A"}`);
+  log(`  Price: ${symbol}${f(price)}  |  200-SMA: ${sma200 ? symbol + f(sma200) : "N/A"}`);
 
   // ── Operating margin (percentage) ─────────────────────────────────────
-  const operatingIncomeVal = (inc[0]?.operatingIncome || 0) * fxRate;
+  const operatingIncomeVal = (inc[0]?.operatingIncome || 0);
   const operatingMargin = latestRevenue > 0 ? (operatingIncomeVal / latestRevenue) * 100 : null;
 
   // ── Lifecycle stage (multi-factor — Damodaran framework) ────────────────
   const lifecycleStage = classifyLifecycle({
-    revenueHistory: inc.map(y => (y.revenue || 0) * fxRate),
-    netIncome: (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0) * fxRate,
+    revenueHistory: inc.map(y => (y.revenue || 0)),
+    netIncome: (inc[0] ? sanitizedNetIncome(inc[0], sharesOut) : 0),
     operatingIncome: operatingIncomeVal,
     dividendYield,
   });
@@ -892,12 +900,12 @@ export async function lookupTicker(
     ticker: t,
     sector: p.sector || "",
     industry: p.industry || "",
-    marketCap: p.mktCap || q.marketCap || 0,
+    marketCap: mktCapVal,
     debt: totalDebt,
     cash: totalCash,
     shares: adrShares,
     ttmEPS,
-    forwardEPS: parseFloat(forwardEPS.toFixed(2)),
+    forwardEPS: parseFloat(forwardEPS.toFixed(4)),
     historicalGrowth: parseFloat(avgHistGrowth.toFixed(2)),
     historicalGrowth5yr: parseFloat(avgHistGrowth5yr.toFixed(2)),
     epsYearsShort: maxIdx5,
@@ -912,28 +920,30 @@ export async function lookupTicker(
     fwdGrowthY1Bull: fwdGrowthY1Bull != null ? parseFloat(fwdGrowthY1Bull.toFixed(2)) : null,
     fwdGrowthY2Bull: fwdGrowthY2Bull != null ? parseFloat(fwdGrowthY2Bull.toFixed(2)) : null,
     fwdCAGRBull: fwdCAGRBull != null ? parseFloat(fwdCAGRBull.toFixed(2)) : null,
-    revenuePerShare: parseFloat(revenuePerShare.toFixed(2)),
+    revenuePerShare: parseFloat(revenuePerShare.toFixed(4)),
     targetMargin: parseFloat(targetMargin.toFixed(1)),
     inceptionGrowth: parseFloat(inceptionGrowth.toFixed(2)),
     breakEvenYear,
-    currentPrice: q.price || p.price || 0,
-    sma200: q.priceAvg200 || 0,
+    currentPrice: price,
+    sma200,
     dividendYield: parseFloat(dividendYield.toFixed(2)),
     operatingMargin: operatingMargin != null ? parseFloat(operatingMargin.toFixed(1)) : null,
     lifecycleStage,
     divNote,
     peterLynchRatio: peterLynchRatio != null ? parseFloat(Number(peterLynchRatio).toFixed(2)) : null,
     piotroski,
+    currency: priceCurrency,
+    fxRates,
     isConverted,
     currencyNote,
     currencyMismatchWarning,
-    cashFlowHistory: Array.isArray(cashFlows) ? cashFlows : [],
-    incomeHistory: Array.isArray(income) ? income : [],
-    balanceSheetHistory: Array.isArray(balanceSheet) ? balanceSheet : [],
+    cashFlowHistory: cashFlows,
+    incomeHistory: inc,
+    balanceSheetHistory: balanceSheet,
     epsGrowthHistory,
     description: p.description || "",
     exchange,
-    priceHistory: histData.priceHistory ?? [],
+    priceHistory: (histData.priceHistory ?? []).map(pt => ({ ...pt, close: pt.close * priceUnit })),
     beta: beta_val,
     currentRatio,
     debtToEquity,

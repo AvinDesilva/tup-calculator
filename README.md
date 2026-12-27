@@ -125,7 +125,7 @@ When a ticker is entered, `lookupTicker()` fires 9 parallel requests through the
 | 8 | `dividends` | Forward dividend yield (4-tier waterfall) |
 | 9 | `discounted-cash-flow` | DCF intrinsic value |
 
-FX normalisation runs automatically for non-USD listed stocks. ADR ratio adjustments are applied for dual-listed securities (NVO, ASML, TSM, etc.).
+Every amount is shown in the currency the stock trades in (`src/lib/currency.ts`). Company accounts and analyst estimates are converted from the statement's own `reportedCurrency` at the live rate, and prices quoted in pence, South African cents or agorot are scaled to pounds, rand or shekels. Past years use today's rate too, so growth rates aren't distorted by exchange-rate moves.
 
 The fetched data populates `InputState`, which feeds into `calcTUP(inp, mode)`. The result is derived via `useMemo` and recalculates on every input change — no manual "calculate" button needed.
 

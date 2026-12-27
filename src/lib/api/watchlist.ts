@@ -8,6 +8,8 @@ export interface WatchlistItem {
   verdict: string | null;
   sma200Cleared: boolean;
   currentPrice: number | null;
+  /** Null for items saved before currencies were recorded. */
+  currency: string | null;
   sma200: number | null;
   adjPrice: number | null;
   growthRate: number | null;
@@ -33,6 +35,7 @@ export function addToWatchlist(item: {
   verdict?: string | null;
   sma200Cleared?: boolean;
   currentPrice?: number | null;
+  currency?: string | null;
   sma200?: number | null;
   adjPrice?: number | null;
   growthRate?: number | null;

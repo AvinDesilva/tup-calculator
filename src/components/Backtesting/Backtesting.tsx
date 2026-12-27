@@ -11,6 +11,8 @@ interface BacktestingProps {
   cashFlowHistory: FMPCashFlow[];
   priceHistory: HistoricalPricePoint[];
   shares: number;
+  currency: string;
+  fxRates: Record<string, number>;
 }
 
 const STAGE_LABELS: Record<string, string> = {
@@ -20,7 +22,7 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 export function Backtesting({
-  ticker, incomeHistory, balanceSheetHistory, priceHistory, shares,
+  ticker, incomeHistory, balanceSheetHistory, priceHistory, shares, currency, fxRates,
 }: BacktestingProps) {
   const { stage, rows, summary, error, spyUnavailable } = useBacktestData({
     ticker,
@@ -29,6 +31,8 @@ export function Backtesting({
     balanceSheetHistory,
     priceHistory,
     shares,
+    currency,
+    fxRates,
   });
 
   const isLoading = stage === "idle" || stage === "fetching" || stage === "computing";

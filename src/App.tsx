@@ -26,6 +26,8 @@ import { AuthModal } from "./components/Auth";
 import { WatchlistPage } from "./components/Watchlist/WatchlistPage.tsx";
 import { WatchlistButton } from "./components/Watchlist/WatchlistButton.tsx";
 import { SignupPrompt } from "./components/SignupPrompt/SignupPrompt.tsx";
+import { CurrencyContext } from "./contexts/CurrencyContext.ts";
+import { currencySymbol } from "./lib/currency.ts";
 import { useAuth } from "./contexts/useAuth.ts";
 import { useSearchCount, URL_TICKER } from "./hooks/useSearchCount.ts";
 import * as watchlistApi from "./lib/api/watchlist.ts";
@@ -41,7 +43,7 @@ export default function App() {
     // Actions
     doFetch, rollDice, rollWithFilters, replayDice, cancelDice, resetSearch,
     // Fetched data
-    company, currencyMismatchWarning,
+    company, currency, fxRates, currencyNote, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
     strongBuyPrice, buyPrice, guruData,
     priceHistory,
@@ -130,6 +132,9 @@ export default function App() {
     roll();
   };
 
+  // Without a company there are no figures to show, only the error
+  const showResults = hasSearched && !(error && !company && !loading);
+
   const diceStatusPanel = diceStatus && (
     <DiceStatus
       status={diceStatus}
@@ -202,6 +207,7 @@ export default function App() {
   );
 
   return (
+    <CurrencyContext value={currency}>
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text1, fontFamily: C.body, boxSizing: "border-box" }}>
       <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Barlow+Condensed:wght@400;700;900&family=Space+Grotesk:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
 
@@ -209,7 +215,7 @@ export default function App() {
         <div className="sr-only" aria-live="polite">
           {loading ? "Loading stock data..." : ""}
           {error ? `Error: ${error}` : ""}
-          {result && company ? `${company}: ${result.paybackNote ? "N/A — unable to calculate payback" : `${result.payback || "30+"} year payback`}` : ""}
+          {result && company && !loading ? `${company}: ${result.paybackNote ? "N/A — unable to calculate payback" : `${result.payback || "30+"} year payback`}` : ""}
         </div>
 
         <Masthead
@@ -282,6 +288,7 @@ export default function App() {
                         verdict: result?.verdict ?? null,
                         sma200Cleared: inp.currentPrice > inp.sma200,
                         currentPrice: inp.currentPrice,
+                        currency,
                         sma200: inp.sma200,
                         adjPrice: result?.adjPrice ?? null,
                         growthRate: result?.gr ?? null,
@@ -299,7 +306,7 @@ export default function App() {
         {/* A match scrolls with the page so the sticky bar stays small */}
         {hasSearched && diceStatus?.kind === "match" && diceStatusPanel}
 
-        {hasSearched && activeTab === "analysis" && (
+        {showResults && activeTab === "analysis" && (
           <>
           <div className="rsp-main-grid" style={{ display: "grid", gridTemplateColumns: "clamp(400px, 38vw, 560px) 2px 1fr", gridTemplateRows: "auto 2px auto auto", gap: "0", alignItems: "start", paddingTop: "12px" }}>
 
@@ -375,14 +382,14 @@ export default function App() {
                   {displayStrongBuyPrice != null && (
                     <div style={{ textAlign: "center" }}>
                       <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: "#666", marginBottom: "4px" }}>Deeply Discounted Below</div>
-                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: sbColor }}>${displayStrongBuyPrice.toFixed(2)}</div>
+                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: sbColor }}>{currencySymbol(currency)}{displayStrongBuyPrice.toFixed(2)}</div>
                       <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(displayStrongBuyPrice)}</div>
                     </div>
                   )}
                   {displayBuyPrice != null && (
                     <div style={{ textAlign: "center" }}>
                       <div style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: "#666", marginBottom: "4px" }}>Fairly Priced Below</div>
-                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: bColor }}>${displayBuyPrice.toFixed(2)}</div>
+                      <div style={{ fontFamily: C.mono, fontSize: "15px", fontWeight: 600, color: bColor }}>{currencySymbol(currency)}{displayBuyPrice.toFixed(2)}</div>
                       <div style={{ fontSize: "10px", color: "#666", marginTop: "2px", fontFamily: C.mono }}>{fmtDiff(displayBuyPrice)}</div>
                     </div>
                   )}
@@ -408,7 +415,7 @@ export default function App() {
           </>
         )}
 
-        {hasSearched && activeTab === "metrics" && (
+        {showResults && activeTab === "metrics" && (
           <div style={{ animation: "fadeInUp 0.5s 0.1s ease both", paddingTop: "12px", paddingBottom: "28px" }}>
             <ValuationContext
               strongBuyPrice={displayStrongBuyPrice}
@@ -430,7 +437,7 @@ export default function App() {
           </div>
         )}
 
-        {hasSearched && activeTab === "profile" && (
+        {showResults && activeTab === "profile" && (
           <div style={{ animation: "fadeInUp 0.5s 0.1s ease both", paddingTop: "16px", paddingBottom: "28px" }}>
             {company ? (
               <>
@@ -457,11 +464,12 @@ export default function App() {
           </div>
         )}
 
-        {hasSearched && activeTab === "logic" && (
+        {showResults && activeTab === "logic" && (
           <div className="rsp-data-sections-wrap" style={{ animation: "fadeInUp 0.5s 0.1s ease both" }}>
             <DataSections
               inp={inp}
               company={company}
+              currencyNote={currencyNote}
               currencyMismatchWarning={currencyMismatchWarning}
               growthPeriod={growthPeriod}
               growthYears={growthYears}
@@ -483,6 +491,8 @@ export default function App() {
             cashFlowHistory={scorecard.cashFlows}
             priceHistory={priceHistory}
             shares={inp.shares}
+            currency={currency}
+            fxRates={fxRates}
           />
         )}
 
@@ -505,5 +515,6 @@ export default function App() {
         />
       )}
     </div>
+    </CurrencyContext>
   );
 }
