@@ -9,7 +9,10 @@ export interface EtfUniverse {
   tracks: string;
   /** FMP endpoint listing the index members. */
   index: "sp500-constituent" | "nasdaq-constituent" | "dowjones-constituent";
-  /** Only this sector of the index. */
+  /**
+   * Only this sector of the index, by FMP's own sector labels. The real funds
+   * use GICS sectors, so a few companies differ.
+   */
   sector?: typeof GICS_SECTORS[number];
   /** Every US company as well as the index members. */
   totalMarket?: boolean;
