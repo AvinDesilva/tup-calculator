@@ -295,6 +295,19 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
         </div>
       </div>
 
+      {result.growthLimit && !result.paybackNote && (
+        <div style={{ marginTop: "12px", contain: "inline-size", padding: "14px 16px", borderLeft: "2px solid #C4A06E", borderTop: "1px solid rgba(196,160,110,0.2)", borderRight: "1px solid rgba(196,160,110,0.2)", borderBottom: "1px solid rgba(196,160,110,0.2)", background: "rgba(196,160,110,0.05)" }}>
+          <div style={{ fontSize: "11px", fontWeight: 700, color: "#C4A06E", letterSpacing: "0.1em", textTransform: "uppercase", marginBottom: "6px" }}>
+            Growth Held to 30% After Year 1
+          </div>
+          <p style={{ fontSize: "11px", color: "#a89272", lineHeight: 1.75, margin: 0 }}>
+            Only about 1 in 10 companies grow earnings faster than that for five years. Without this limit,
+            payback would be {result.growthLimit.paybackWithout ?? "30+"} years. It&apos;s the same rule for every company, so it
+            will be too strict for the few that keep growing faster.
+          </p>
+        </div>
+      )}
+
       <div className="rsp-verdict-warnings" style={{ contain: "inline-size" }}>
 
       {/* Payback note — shown when calculation is broken */}

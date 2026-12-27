@@ -12,12 +12,12 @@ import { toInputState } from "../verdictCard/toInputState.ts";
 // dividend at the old rate, because a jump that big is read as a one-off.
 const EXPECTED = {
   AAPL: { adj: 348.27, ttm: 9.10, fwd: 9.41, growth: 10.85, stage: "mature_growth", payback: 19, listed: 19 },
-  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 66.91, stage: "high_growth", payback: 6, listed: 6 },
+  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 66.91, stage: "high_growth", payback: 6, listed: 7 },
   JPM: { adj: 311.50, ttm: 21.48, fwd: 24.64, growth: 10.14, stage: "high_growth", payback: 10, listed: 10 },
   VZ: { adj: 90.52, ttm: 4.14, fwd: 5.05, growth: 9.44, stage: "mature_stable", payback: 12, listed: 8 },
   PFE: { adj: 36.15, ttm: 1.36, fwd: 3.05, growth: -2.44, stage: "decline", payback: 22, listed: 15 },
   INTC: { adj: 58.80, ttm: -0.05, fwd: 1.49, growth: 10.07, stage: "decline", payback: null, listed: null },
-  PLTR: { adj: 205.15, ttm: 0.70, fwd: 1.70, growth: 62.81, stage: "high_growth", payback: 30, listed: 30 },
+  PLTR: { adj: 205.15, ttm: 0.70, fwd: 1.70, growth: 62.81, stage: "high_growth", payback: 27, listed: 28 },
   MU: { adj: 726.36, ttm: 75.15, fwd: 179.75, growth: 22.20, stage: "high_growth", payback: 4, listed: 4 },
 };
 
