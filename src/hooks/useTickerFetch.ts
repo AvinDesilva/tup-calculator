@@ -307,7 +307,9 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   /** Lets the dice land again on stocks already shown for the current filters. */
   const replayDice = async () => {
+    const rollId = rollIdRef.current;
     const pool = await fetchFilteredPool(rollFilters).catch(() => []);
+    if (rollId !== rollIdRef.current) return; // filters changed or a search started meanwhile
     diceMemory.forgetSeen(pool.filter(t => matchesTupRange(diceMemory.seenPayback(t), rollFilters.tupRange)));
     return rollDice();
   };
