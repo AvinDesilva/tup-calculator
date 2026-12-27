@@ -139,6 +139,11 @@ describe("suggestBroaderFilters", () => {
     expect(FILTERS.marketCap).toEqual(["Large"]);
   });
 
+  it("offers to look beyond the chosen ETF", async () => {
+    const s = await suggestBroaderFilters({ ...FILTERS, indexEtf: "QQQ" }, ["A"], new DiceMemory(null), async f => f.indexEtf ? ["A"] : ["A", "B", "C"]);
+    expect(s).toEqual([{ label: "Look beyond QQQ", detail: "+2 companies", filters: FILTERS }]);
+  });
+
   it("never pushes the ≤7 range", async () => {
     const memory = new DiceMemory(null);
     memory.recordPayback("A", 5);

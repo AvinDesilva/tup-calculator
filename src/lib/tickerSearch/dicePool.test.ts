@@ -36,6 +36,41 @@ describe("fetchFilteredPool", () => {
   });
 });
 
+describe("fetchFilteredPool with an ETF", () => {
+  const market = (u: string) => {
+    if (u.includes("sp500-constituent")) return [{ symbol: "BRK.B", sector: "Financial Services" }, { symbol: "MSFT", sector: "Technology" }, { symbol: "LIN", sector: "Basic Materials" }];
+    if (u.includes("NYSE")) return [{ symbol: "BRK-B", country: "US" }, { symbol: "TSM", country: "TW" }];
+    if (u.includes("NASDAQ")) return [{ symbol: "MSFT", country: "US" }, { symbol: "LIN", country: "GB" }, { symbol: "TINY", country: "US" }];
+    return [];
+  };
+
+  it("keeps only the fund's companies, on top of the other filters", async () => {
+    const mock = stub(market);
+    expect(await fetchFilteredPool(filters({ indexEtf: "SPY" }))).toEqual(["BRK-B", "MSFT", "LIN"]);
+    expect(await fetchFilteredPool(filters({ indexEtf: "XLK" }))).toEqual(["MSFT"]);
+    expect(await fetchFilteredPool(filters({ indexEtf: "SPY", sector: "Energy", exchange: ["NYSE"] }))).toEqual(["BRK-B"]);
+    expect(mock.mock.calls.some(([u]) => u.includes("sector=Energy"))).toBe(true);
+  });
+
+  it("treats VTI as US companies plus index members based abroad", async () => {
+    stub(market);
+    expect(await fetchFilteredPool(filters({ indexEtf: "VTI" }))).toEqual(["BRK-B", "MSFT", "LIN", "TINY"]);
+  });
+
+  it("refuses an unsupported fund instead of ignoring it", async () => {
+    const mock = stub(market);
+    await expect(fetchFilteredPool(filters({ indexEtf: "ARKK" }))).rejects.toThrow("ARKK isn't supported");
+    expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("reports a missing member list as an error and retries next time", async () => {
+    stub(u => u.includes("dowjones") ? [] : market(u));
+    await expect(fetchFilteredPool(filters({ indexEtf: "DIA" }))).rejects.toThrow("Unable to load");
+    stub(u => u.includes("dowjones") ? [{ symbol: "MSFT" }] : market(u));
+    expect(await fetchFilteredPool(filters({ indexEtf: "DIA" }))).toEqual(["MSFT"]);
+  });
+});
+
 describe("lookupTickerForScreen", () => {
   const route = (ni: number, eps: number) => (u: string) => {
     if (u.includes("/income-statement")) return [ni, ni * 0.9, ni * 0.8].map(n => ({ revenue: 1e9, netIncome: n, weightedAverageShsOutDil: 1e8 }));

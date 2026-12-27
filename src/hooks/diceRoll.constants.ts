@@ -2,13 +2,13 @@
 //
 // Request budget per roll (verify before changing any number below):
 //
-//   3 screener calls at most, cached per filter set
+//   4 calls at most to build the pool (3 screener, 1 index), cached per filter set
 // + MAX_CHECKS × 2–7 endpoints  (screenPayback: 2 for a company with no positive
 //                                earnings, otherwise 6, +1 when FX is needed)
 // + 8 endpoints                  (lookupTicker for the winner)
 //
 // A roll stops at the first match, so the full budget is only spent when the
-// filters are narrow: about 15×6 + 11 = 101 requests. Results are remembered,
+// filters are narrow: about 15×6 + 12 = 102 requests. Results are remembered,
 // so no stock is paid for twice in a day.
 //
 // Rate-limit budget:
