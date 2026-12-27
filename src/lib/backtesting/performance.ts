@@ -95,7 +95,8 @@ export function calcEarningsAccuracy(
   epsAtSnapshot: number,
   epsThreeYearsLater: number | null,
 ): number | null {
-  if (epsThreeYearsLater == null || epsAtSnapshot <= 0) return null;
+  // Growth to a loss has no CAGR
+  if (epsThreeYearsLater == null || epsThreeYearsLater <= 0 || epsAtSnapshot <= 0) return null;
   const actualCAGR = (Math.pow(epsThreeYearsLater / epsAtSnapshot, 1 / 3) - 1) * 100;
   const predicted  = predictedGrowthPct;
   const ref = Math.max(Math.abs(actualCAGR), Math.abs(predicted), 1);

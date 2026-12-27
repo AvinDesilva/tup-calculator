@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from "react";
 import { C, toggleBtn } from "../../lib/theme.ts";
+import { watchlistPrice } from "../../lib/currency.ts";
 import type { WatchlistItem } from "../../lib/api/watchlist.ts";
 import { getDailySearchCounts, type DailySearchCount } from "../../lib/api/searchHistory.ts";
 import { useAuth } from "../../contexts/useAuth.ts";
@@ -156,7 +157,7 @@ export function WatchlistPage({ items, onBack, onSelectTicker, onRemove }: Watch
                         <span className="sr-only">{item.sma200Cleared ? "Above 200-day SMA" : "Below 200-day SMA"}</span>
                       </td>
                       <td style={{ ...tdStyle, fontFamily: C.mono }} className="rsp-wl-hide-mobile">
-                        {item.currentPrice != null ? `$${item.currentPrice.toFixed(2)}` : "--"}
+                        {item.currentPrice != null ? watchlistPrice(item.currentPrice, item.currency, item.ticker) : "--"}
                       </td>
                       <td style={{ ...tdStyle, textAlign: "center" }} className="rsp-wl-hide-mobile">
                         <button
@@ -229,7 +230,7 @@ export function WatchlistPage({ items, onBack, onSelectTicker, onRemove }: Watch
                             <div>
                               <dt style={detailLabelStyle}>Price</dt>
                               <dd style={{ ...detailValueStyle, fontFamily: C.mono, fontSize: "13px", color: C.text1 }}>
-                                {item.currentPrice != null ? `$${item.currentPrice.toFixed(2)}` : "--"}
+                                {item.currentPrice != null ? watchlistPrice(item.currentPrice, item.currency, item.ticker) : "--"}
                               </dd>
                             </div>
                             <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "flex-end" }}>

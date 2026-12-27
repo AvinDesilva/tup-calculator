@@ -95,6 +95,7 @@ export interface FMPProfile {
   sector?: string;
   industry?: string;
   mktCap?: number;
+  marketCap?: number;
   /** FMP stable /profile: trailing annual dividend per share. */
   lastDividend?: number;
   /** Legacy FMP v3 field name for the dividend rate — kept as a fallback alias. */
@@ -113,6 +114,7 @@ export interface FMPQuote {
 }
 
 export interface FMPBalanceSheet {
+  reportedCurrency?: string;
   calendarYear?: string | number;
   date?: string;
   totalDebt?: number;
@@ -128,7 +130,7 @@ export interface FMPBalanceSheet {
 }
 
 export interface FMPIncomeStatement {
-  reportingCurrency?: string;
+  reportedCurrency?: string;
   revenue?: number;
   netIncome?: number;
   calendarYear?: string | number;
@@ -165,6 +167,7 @@ export interface FMPDividendHistory {
 }
 
 export interface FMPCashFlow {
+  reportedCurrency?: string;
   calendarYear?: string | number;
   date?: string;
   operatingCashFlow?: number;
@@ -226,6 +229,10 @@ export interface TickerData {
   divNote: string;
   peterLynchRatio: number | null;
   piotroski: number | null;
+  /** Currency of every amount here: the one the stock is priced in. */
+  currency: string;
+  /** Rates used to get there, by reporting currency, for statements fetched later. */
+  fxRates: Record<string, number>;
   isConverted: boolean;
   currencyNote: string;
   currencyMismatchWarning: string;

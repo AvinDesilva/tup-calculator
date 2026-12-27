@@ -1,13 +1,15 @@
+import { useMoney } from "../../../contexts/CurrencyContext.ts";
 import { f } from "../../../lib/utils.ts";
 import { SectionLabel, DataRow } from "../../primitives";
 import type { TechnicalValidationProps } from "./TechnicalValidation.types.ts";
 
 export function TechnicalValidation({ inp, company }: TechnicalValidationProps) {
+  const { money } = useMoney();
   return (
     <div>
       <SectionLabel num="03" title="Technical Validation" />
-      <DataRow label="Current Price" value={company ? `$${f(inp.currentPrice)}` : "—"} />
-      <DataRow label="200-Day SMA"   value={company ? `$${f(inp.sma200)}` : "—"} />
+      <DataRow label="Current Price" value={company ? money(inp.currentPrice) : "—"} />
+      <DataRow label="200-Day SMA"   value={company ? money(inp.sma200) : "—"} />
       {company && inp.currentPrice > 0 && inp.sma200 > 0 && (
         <div style={{
           padding: "8px 12px",

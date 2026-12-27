@@ -48,9 +48,9 @@ const WSM_QUOTE = {
 const WSM_BALANCE = [{ totalDebt: 1.25e9, cashAndShortTermInvestments: 1.2e9, totalAssets: 5e9 }];
 
 const WSM_INCOME = [
-  { revenue: 7.7e9, netIncome: 1.05e9, weightedAverageShsOutDil: SHARES, eps: 8.5, epsDiluted: 8.5, reportingCurrency: "USD" },
-  { revenue: 7.3e9, netIncome: 0.95e9, weightedAverageShsOutDil: SHARES, eps: 7.7, epsDiluted: 7.7, reportingCurrency: "USD" },
-  { revenue: 6.8e9, netIncome: 0.90e9, weightedAverageShsOutDil: SHARES, eps: 7.3, epsDiluted: 7.3, reportingCurrency: "USD" },
+  { revenue: 7.7e9, netIncome: 1.05e9, weightedAverageShsOutDil: SHARES, eps: 8.5, epsDiluted: 8.5, reportedCurrency: "USD" },
+  { revenue: 7.3e9, netIncome: 0.95e9, weightedAverageShsOutDil: SHARES, eps: 7.7, epsDiluted: 7.7, reportedCurrency: "USD" },
+  { revenue: 6.8e9, netIncome: 0.90e9, weightedAverageShsOutDil: SHARES, eps: 7.3, epsDiluted: 7.3, reportedCurrency: "USD" },
 ];
 
 // The authoritative dividend feed: $0.76 quarterly ⇒ $3.04 annual ⇒ ~1.37%.

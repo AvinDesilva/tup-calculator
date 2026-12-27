@@ -1,9 +1,10 @@
+import { useMoney } from "../../contexts/CurrencyContext.ts";
 import { useState } from "react";
 import { VERDICT } from "../../lib/constants.ts";
-import { f } from "../../lib/utils.ts";
 import type { TableProps } from "./Table.types.ts";
 
 export function Table({ result, growthOverrides, onGrowthChange }: TableProps) {
+  const { money } = useMoney();
   const [editingYear, setEditingYear] = useState<number | null>(null);
   const [editVal, setEditVal] = useState("");
 
@@ -96,9 +97,9 @@ export function Table({ result, growthOverrides, onGrowthChange }: TableProps) {
                     </button>
                   )}
                 </td>
-                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: "#888888" }}>${f(r.annual)}</td>
-                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: hit ? hitColor : "#00BFA5" }}>${f(r.cum)}</td>
-                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: "#888888" }}>{r.remaining > 0 ? `$${f(r.remaining)}` : "—"}</td>
+                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: "#888888" }}>{money(r.annual)}</td>
+                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: hit ? hitColor : "#00BFA5" }}>{money(r.cum)}</td>
+                <td style={{ padding: "8px 12px", textAlign: "right", fontFamily: mono, color: "#888888" }}>{r.remaining > 0 ? money(r.remaining) : "—"}</td>
               </tr>
             );
           })}
