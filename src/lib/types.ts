@@ -167,6 +167,7 @@ export interface FMPDividendHistory {
 }
 
 export interface FMPCashFlow {
+  reportedCurrency?: string;
   calendarYear?: string | number;
   date?: string;
   operatingCashFlow?: number;
@@ -230,6 +231,8 @@ export interface TickerData {
   piotroski: number | null;
   /** Currency of every amount here: the one the stock is priced in. */
   currency: string;
+  /** Rates used to get there, by reporting currency, for statements fetched later. */
+  fxRates: Record<string, number>;
   isConverted: boolean;
   currencyNote: string;
   currencyMismatchWarning: string;

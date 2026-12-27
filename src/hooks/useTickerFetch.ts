@@ -78,6 +78,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
   const [company, setCompany] = useState("");
   const [meta, setMeta] = useState<{ sector: string; industry: string }>({ sector: "", industry: "" });
   const [currency, setCurrency] = useState("USD");
+  const [fxRates, setFxRates] = useState<Record<string, number>>({});
   const [isConverted, setIsConverted] = useState(false);
   const [currencyNote, setCurrencyNote] = useState("");
   const [currencyMismatchWarning, setCurrencyMismatchWarning] = useState("");
@@ -151,6 +152,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     setCompany(data.companyName);
     setMeta({ sector: data.sector, industry: data.industry });
     setCurrency(data.currency);
+    setFxRates(data.fxRates);
     setIsConverted(data.isConverted || false);
     setCurrencyNote(data.currencyNote || "");
     setCurrencyMismatchWarning(data.currencyMismatchWarning || "");
@@ -375,6 +377,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
         fwdGrowthY2Bull: dev.DEV_SCENARIO_VALUES.bull.y2,
         fwdCAGRBull: dev.DEV_SCENARIO_VALUES.bull.cagr,
         currency: "USD",
+        fxRates: { USD: 1 },
         isConverted: false,
         currencyNote: "",
         currencyMismatchWarning: "",
@@ -422,7 +425,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     doFetch, rollDice, rollWithFilters, replayDice, cancelDice, resetSearch,
 
     // Fetched data
-    company, meta, currency, isConverted, currencyNote, currencyMismatchWarning,
+    company, meta, currency, fxRates, isConverted, currencyNote, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
     strongBuyPrice, buyPrice, guruData,
 

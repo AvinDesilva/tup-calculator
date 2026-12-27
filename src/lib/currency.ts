@@ -24,14 +24,29 @@ export function fallbackRate(from: string, to: string): number | null {
   return a != null && b != null ? a / b : null;
 }
 
-const NOT_MONEY = /shares|shsout|year|ratio/i;
+/** Reporting currency → multiplier into the currency a stock is priced in. */
+export type FxRates = Record<string, number>;
 
-/** Converts every monetary figure in a financial statement, leaving share counts and years alone. */
-export function convertStatement<T extends object>(row: T, rate: number): T {
-  if (rate === 1) return row;
-  return Object.fromEntries(
-    Object.entries(row).map(([k, v]) => [k, typeof v === "number" && !NOT_MONEY.test(k) ? v * rate : v])
-  ) as T;
+const NOT_MONEY = /shares|shsout|year|ratio|analysts/i;
+
+/**
+ * Converts every monetary figure in financial statements or estimates, leaving
+ * share counts and the like alone. Each row uses its own reported currency;
+ * rows without one are in `defaultCurrency`. Rows with no known rate are
+ * dropped, because mixing currencies would corrupt growth rates.
+ */
+export function convertStatements<T extends object>(
+  rows: T[] | null | undefined, rates: FxRates, defaultCurrency: string,
+): T[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap(row => {
+    const rate = rates[(row as { reportedCurrency?: string }).reportedCurrency || defaultCurrency];
+    if (rate == null) return [];
+    if (rate === 1) return [row];
+    return [Object.fromEntries(
+      Object.entries(row).map(([k, v]) => [k, typeof v === "number" && !NOT_MONEY.test(k) ? v * rate : v])
+    ) as T];
+  });
 }
 
 /** "$", "£", "CA$"… or the code itself ("DKK ") for currencies without a symbol. */
@@ -43,4 +58,13 @@ export function currencySymbol(code: string): string {
   } catch {
     return `${code} `;
   }
+}
+
+/**
+ * Price of a saved stock. Items saved before currencies were recorded are USD
+ * for US tickers; for foreign ones (SHEL.L) the currency is unknown, so none is shown.
+ */
+export function watchlistPrice(price: number, currency: string | null, ticker: string): string {
+  const code = currency ?? (/\.[A-Z]{1,3}$/.test(ticker) && !/\.[AB]$/.test(ticker) ? null : "USD");
+  return `${code ? currencySymbol(code) : ""}${price.toFixed(2)}`;
 }

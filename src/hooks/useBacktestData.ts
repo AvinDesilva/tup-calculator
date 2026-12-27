@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { fetchFMP } from "../lib/tickerSearch/api.ts";
 import { buildSnapshots, computeSummary } from "../lib/backtesting/buildSnapshots.ts";
+import { convertStatements } from "../lib/currency.ts";
+import type { FxRates } from "../lib/currency.ts";
 import type { FMPBalanceSheet, FMPIncomeStatement, HistoricalPricePoint } from "../lib/types.ts";
 import type { BacktestState } from "../lib/backtesting/types.ts";
 
@@ -21,6 +23,8 @@ interface UseBacktestDataProps {
   balanceSheetHistory: FMPBalanceSheet[];      // 6-year prefetched (fallback)
   priceHistory: HistoricalPricePoint[];
   shares: number;
+  currency: string;
+  fxRates: FxRates;
 }
 
 const IDLE_STATE: BacktestState = {
@@ -38,6 +42,8 @@ export function useBacktestData({
   balanceSheetHistory,
   priceHistory,
   shares,
+  currency,
+  fxRates,
 }: UseBacktestDataProps): BacktestState {
   const [state, setState] = useState<BacktestState>(IDLE_STATE);
   const abortRef  = useRef(false);
@@ -82,7 +88,8 @@ export function useBacktestData({
           fetches.push(
             fetchFMP<FMPBalanceSheet[]>(`balance-sheet-statement?symbol=${ticker}&limit=12`)
               .then(data => {
-                extBS = data || [];
+                // Same currency as the income and price history it is combined with
+                extBS = convertStatements(data, fxRates, currency);
                 bsCache.set(ticker, extBS);
               })
               .catch(() => {

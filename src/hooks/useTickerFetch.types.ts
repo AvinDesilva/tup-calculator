@@ -54,6 +54,7 @@ export interface UseTickerFetchReturn {
   company: string;
   meta: { sector: string; industry: string };
   currency: string;
+  fxRates: Record<string, number>;
   isConverted: boolean;
   currencyNote: string;
   currencyMismatchWarning: string;

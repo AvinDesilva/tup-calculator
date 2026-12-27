@@ -43,7 +43,7 @@ export default function App() {
     // Actions
     doFetch, rollDice, rollWithFilters, replayDice, cancelDice, resetSearch,
     // Fetched data
-    company, currency, currencyNote, currencyMismatchWarning,
+    company, currency, fxRates, currencyNote, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
     strongBuyPrice, buyPrice, guruData,
     priceHistory,
@@ -285,6 +285,7 @@ export default function App() {
                         verdict: result?.verdict ?? null,
                         sma200Cleared: inp.currentPrice > inp.sma200,
                         currentPrice: inp.currentPrice,
+                        currency,
                         sma200: inp.sma200,
                         adjPrice: result?.adjPrice ?? null,
                         growthRate: result?.gr ?? null,
@@ -487,6 +488,8 @@ export default function App() {
             cashFlowHistory={scorecard.cashFlows}
             priceHistory={priceHistory}
             shares={inp.shares}
+            currency={currency}
+            fxRates={fxRates}
           />
         )}
 
