@@ -377,7 +377,7 @@ When a roll finds nothing, you can keep looking or tap a suggestion that widens 
 - **Market Cap** — Micro (<$300M), Small ($300M–$2B), Mid ($2B–$10B), or Large (>$10B)
 - **Exchange** — NYSE (includes AMEX), NASDAQ, LSE (UK companies in London), or TSX (Canadian companies in Toronto, includes TSXV)
 - **Sector** — Filter by GICS sector (Technology, Healthcare, Financial Services, etc.)
-- **ETF** — Replace the default VTI universe with any ETF's holdings (e.g. SPY, QQQ, ARKK)
+- **ETF** — Pick a fund from the list to draw only from the companies in its index. The other filters still apply on top. The list covers VTI (approximated as every US company on the three US exchanges plus the S&P 500), SPY, QQQ, DIA, and the 11 S&P 500 sector funds (approximate, because the data provider sorts some companies into different sectors than the real funds do). Other ETFs aren't offered because the data plan includes index members but not fund holdings.
 
 ---
 
