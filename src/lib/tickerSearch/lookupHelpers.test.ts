@@ -217,6 +217,13 @@ describe("resolveDividendYield — regular payments, annualised", () => {
     expect(annual([["2026-11-10", 0.5, "Semi-Annual"], ["2026-05-11", 0.25], ["2026-02-09", 0.25]])).toBe(1); // was quarterly
     expect(annual(half(["2026-10-15", 1], ["2026-04-16", 1], ["2025-10-16", 0.1], ["2025-04-16", 0.1]))).toBe(2); // repeated raise
   });
+  it("keeps paying after a switch to fewer, larger payments", () => {
+    const monthly: Row[] = [["2026-08-31", 0.1, "Monthly"], ["2026-07-31", 0.1, "Monthly"], ["2026-06-30", 0.1, "Monthly"]];
+    expect(annual([["2026-12-01", 0.32], ...monthly])).toBeCloseTo(1.28);
+    const quarterly: Row[] = [["2025-12-01", 0.25], ["2025-09-01", 0.25], ["2025-06-02", 0.25]];
+    expect(annual([["2026-12-01", 1.1, "Annual"], ...quarterly])).toBeCloseTo(1.1);
+    expect(annual([["2026-12-01", 5, "Annual"], ["2026-09-01", 0.25], ["2026-06-02", 0.25], ["2026-03-02", 0.25]])).toBeCloseTo(1); // too big to be a switch
+  });
   it("leaves out an unlabelled special wherever it falls", () => {
     expect(annual([["2026-10-15", 0.5, "Semi-Annual"], ["2026-06-15", 5, "Semi-Annual"], ["2026-04-16", 0.5, "Semi-Annual"], ["2025-10-16", 0.5, "Semi-Annual"]])).toBe(1);
     expect(annual([["2026-11-01", 5], ...INTC])).toBe(0); // doesn't restart a stopped dividend

@@ -454,7 +454,7 @@ export function MethodologyPage({ onBack, openAt }: MethodologyPageProps) {
           <CalloutBlock label="Auto-Populated">
             When you fetch a ticker, the yield comes from the company&apos;s recent payments at their
             current rate. Special dividends are left out, a payment that jumps to more than three times
-            the last two counts once it has been repeated, and uneven half-yearly payments are added
+            the last two, measured by the year, counts once it has been repeated, and uneven half-yearly payments are added
             together. If the next payment is long overdue, the dividend is treated as stopped and the
             yield is 0%.
           </CalloutBlock>
