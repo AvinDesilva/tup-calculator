@@ -423,29 +423,36 @@ function inferDivFreq(records) {
   let avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
   return avgGap < 45 ? 12 : avgGap < 110 ? 4 : avgGap < 200 ? 2 : 1;
 }
-var dividendAmount = (d) => d.adjDividend || d.dividend || 0;
-function hasStopped(lastDate, freq, now) {
-  return (now.getTime() - new Date(lastDate ?? "").getTime()) / DAY_MS > 365 / freq * 1.5 + 30;
+var dividendAmount = (d) => d.adjDividend || d.dividend || 0, isSpecial = (d) => /special/i.test(d.frequency ?? ""), labelledFreq = (d) => DIV_FREQ_MAP[(d.frequency || "").toLowerCase().replace(/[^a-z-]/g, "")], daysBetween = (from, to) => (new Date(to ?? "").getTime() - new Date(from ?? "").getTime()) / DAY_MS, paymentsPerYear = (payments) => labelledFreq(payments[0]) || (payments.length > 1 ? inferDivFreq(payments) : 1);
+function dropOneOffs(payments) {
+  let needed = paymentsPerYear(payments) === 2 ? 2 : 1;
+  return payments.filter((p, i) => {
+    let earlier = payments.slice(i + 1, i + 3);
+    if (earlier.length < needed) return !0;
+    let others = i > 0 ? [payments[i - 1], ...earlier] : earlier;
+    return dividendAmount(p) <= 3 * Math.max(...others.map(dividendAmount));
+  });
 }
-function annualDividend(amounts, freq) {
-  let current = amounts[0] > 3 * Math.max(amounts[1], amounts[2] ?? 0) ? amounts.slice(1) : amounts;
-  return freq === 2 && current.length > 1 ? current[0] + current[1] : current[0] * freq;
+function annualDividend([latest, previous], freq) {
+  return freq === 2 && previous != null && (labelledFreq(previous) ?? 2) === 2 && !(daysBetween(previous.date, latest.date) > 300) ? dividendAmount(latest) + dividendAmount(previous) : dividendAmount(latest) * freq;
 }
 function normDivYield(raw) {
   return !raw || raw <= 0 || raw > 25 ? 0 : raw < 1 ? raw * 100 : raw;
 }
 function resolveDividendYield(args) {
   let { divHistory, quote, profile, livePrice, epsScale, fxRate } = args, log = args.log ?? (() => {
-  }), dividendYield = 0, divNote = "", regular = (Array.isArray(divHistory) ? divHistory : divHistory?.historical ?? []).filter((d) => dividendAmount(d) > 0 && !/special/i.test(d.frequency ?? ""));
+  }), dividendYield = 0, divNote = "", paid = (Array.isArray(divHistory) ? divHistory : divHistory?.historical ?? []).filter((d) => dividendAmount(d) > 0), regular = paid.filter((d) => !isSpecial(d));
   if (regular.length > 0) {
-    let freq = DIV_FREQ_MAP[(regular[0].frequency || "").toLowerCase().replace(/[^a-z-]/g, "")] || (regular.length > 1 ? inferDivFreq(regular) : 1);
-    if (hasStopped(regular[0].date, freq, args.now ?? /* @__PURE__ */ new Date()))
-      return log(`  \u2026 No dividend since ${regular[0].date} \u2014 treating it as stopped`), { dividendYield: 0, divNote: `No dividend since ${regular[0].date}`, unavailable: !1 };
+    let current = dropOneOffs(regular), freq = paymentsPerYear(current), isOverdue = (last, by) => daysBetween(last, by) > 365 / freq * 1.5 + 30;
+    if (isOverdue(regular[0].date, (args.now ?? /* @__PURE__ */ new Date()).toISOString()) || isOverdue(current[0].date, regular[0].date))
+      return log(`  \u2026 No regular dividend since ${current[0].date} \u2014 treating it as stopped`), { dividendYield: 0, divNote: `No regular dividend since ${current[0].date}`, unavailable: !1 };
     if (regular.length > 1 && livePrice > 0) {
-      let annual = annualDividend(regular.map(dividendAmount), freq);
+      let annual = annualDividend(current, freq);
       dividendYield = annual / livePrice * 100, divNote = `${annual.toFixed(4)} a year (${freq} payments) \xF7 ${livePrice.toFixed(2)}`, log(`  \u2713 Fwd div yield (dividends): ${dividendYield.toFixed(2)}%`);
     }
   }
+  if (regular.length < 2 && regular.length < paid.length)
+    return log("  \u2026 Only special dividends, or too few regular ones to go by"), { dividendYield: 0, divNote: "No regular dividend", unavailable: !1 };
   if (dividendYield === 0) {
     let y2 = normDivYield(quote.dividendYield);
     y2 > 0 && (dividendYield = y2, divNote = `quote.dividendYield = ${quote.dividendYield}`, log(`  \u2713 Fwd div yield (quote): ${dividendYield.toFixed(2)}%`));

@@ -210,6 +210,23 @@ describe("resolveDividendYield — regular payments, annualised", () => {
     expect(annual(DGE.slice(1), { now: "2026-05-01" })).toBeCloseTo(62.73);
     expect(annual([["2026-10-15", 40, "Semi-Annual"], ["2026-04-16", 10, "Semi-Annual"], ["2025-10-16", 40, "Semi-Annual"]])).toBe(50);
   });
+  it("only pairs half-yearly payments that belong together", () => {
+    const half = (...rows: [string, number][]) => rows.map(([date, amount]): Row => [date, amount, "Semi-Annual"]);
+    expect(annual(half(["2026-11-05", 0.7], ["2026-05-07", 0.2]))).toBeCloseTo(0.9); // new payer, small interim
+    expect(annual(half(["2026-10-15", 0.1], ["2019-10-15", 0.25], ["2019-04-15", 0.25]))).toBeCloseTo(0.2); // resumed
+    expect(annual([["2026-11-10", 0.5, "Semi-Annual"], ["2026-05-11", 0.25], ["2026-02-09", 0.25]])).toBe(1); // was quarterly
+    expect(annual(half(["2026-10-15", 1], ["2026-04-16", 1], ["2025-10-16", 0.1], ["2025-04-16", 0.1]))).toBe(2); // repeated raise
+  });
+  it("leaves out an unlabelled special wherever it falls", () => {
+    expect(annual([["2026-10-15", 0.5, "Semi-Annual"], ["2026-06-15", 5, "Semi-Annual"], ["2026-04-16", 0.5, "Semi-Annual"], ["2025-10-16", 0.5, "Semi-Annual"]])).toBe(1);
+    expect(annual([["2026-11-01", 5], ...INTC])).toBe(0); // doesn't restart a stopped dividend
+    const firstRaise = NVDA.slice(2);
+    expect(annual(firstRaise, { now: "2026-08-31" })).toBeCloseTo(0.04); // still paying while the raise is unproven
+  });
+  it("doesn't fall back to a yearly total that includes specials", () => {
+    expect(annual([["2026-11-24", 30, "Special"]], { lastDividend: 30 })).toBe(0);
+    expect(annual([["2026-11-24", 30, "Special"], ["2026-10-30", 1]], { lastDividend: 31 })).toBe(0);
+  });
 });
 
 describe("resolveDividendYield — Tier 2 (quote.dividendYield)", () => {
