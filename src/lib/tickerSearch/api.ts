@@ -4,7 +4,7 @@ import { RequestPacer } from "../diceRoll/pacer.ts";
 import { f, compactAmount } from "../utils.ts";
 import { listingCurrency, fallbackRate, convertStatements, currencySymbol } from "../currency.ts";
 import type { FxRates } from "../currency.ts";
-import { etfUniverse, normalizeEtf, unsupportedEtfMessage, type EtfUniverse } from "./etf.ts";
+import { ETFS, type EtfUniverse } from "./etf.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
   TickerData, HistoricalPricePoint, RollFilters, ExchangeFilter,
@@ -74,11 +74,10 @@ async function fetchIndexMembers({ index, sector }: EtfUniverse): Promise<Set<st
 }
 
 export async function fetchFilteredPool(filters: RollFilters): Promise<string[]> {
-  const { sector, exchange, marketCap } = filters;
-  const etf = normalizeEtf(filters.indexEtf);
-  const universe = etf ? etfUniverse(etf) : undefined;
-  if (etf && !universe) throw new Error(unsupportedEtfMessage(etf));
-  const cacheKey = [sector, [...exchange].sort().join(","), [...marketCap].sort().join(","), etf].join("|");
+  const { sector, exchange, marketCap, indexEtf } = filters;
+  const universe = ETFS.find(e => e.ticker === indexEtf);
+  if (indexEtf && !universe) throw new Error(`${indexEtf} isn't a supported ETF.`);
+  const cacheKey = [sector, [...exchange].sort().join(","), [...marketCap].sort().join(","), indexEtf].join("|");
   const cached = _poolCache.get(cacheKey);
   if (cached) return cached;
 
