@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { RollFilters } from "../../lib/types.ts";
 
 export interface HeroSearchProps {
@@ -12,6 +13,8 @@ export interface HeroSearchProps {
   onCancelDice: () => void;
   rollingDice: boolean;
   dicePhrase: string;
+  /** Roll progress and suggestions, shown under the search row. */
+  diceStatusSlot?: ReactNode;
   isFilterOpen: boolean;
   onToggleFilter: () => void;
   rollFilters: RollFilters;
