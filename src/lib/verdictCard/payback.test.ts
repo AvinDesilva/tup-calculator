@@ -138,6 +138,21 @@ describe("growth buttons", () => {
   it("step down and up again returns to the start", () => {
     expect(stepGrowth(stepGrowth(mixed, -1), 1)).toEqual({ ...mixed, growthOverrides: {} });
   });
+  it.each([
+    ["a loss and a recovery", { fwdGrowthY1: -100, fwdGrowthY2: 100 }],
+    ["a near-zero year", { fwdGrowthY1: -99, fwdGrowthY2: 9900 }],
+    ["both years at the floor", { fwdGrowthY1: -100, fwdGrowthY2: -100 }],
+  ])("move one point at a time, there and back, with %s", (_, over) => {
+    const start = { ...mixed, ...over };
+    const rate = (inp: InputState) => run(inp).gr * 100;
+    for (const step of [1, -1]) {
+      expect(rate(stepGrowth(start, step))).toBeCloseTo(rate(start) + step, 0);
+      expect(rate(stepGrowth(stepGrowth(start, step), -step))).toBeCloseTo(rate(start), 0);
+    }
+  });
+  it("stop at -100%", () => {
+    expect(run(stepGrowth(make(20, -100), -1)).gr).toBe(-1);
+  });
   it("typing a rate gives exactly that rate, dividend included", () => {
     for (const rate of [12, 0, -7]) expect(run(setGrowth({ ...mixed, dividendYield: 3 }, rate)).gr * 100).toBeCloseTo(rate);
   });

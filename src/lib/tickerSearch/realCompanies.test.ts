@@ -4,6 +4,7 @@ import { COMPANIES } from "./realCompanies.fixture.ts";
 import type { CompanyData } from "./realCompanies.fixture.ts";
 import { stubCompany } from "./fmp.testutil.ts";
 import { calcTUP } from "../verdictCard/calcTUP.ts";
+import { growthScenarios } from "../verdictCard/growthScenarios.ts";
 import { toInputState } from "../verdictCard/toInputState.ts";
 
 // Real figures through the whole path: market data → inputs → payback.
@@ -104,14 +105,24 @@ describe("incomplete or unusual data", () => {
     expect(r.payback).toBeNull();
     expect(r.paybackNote).toMatch(/Market value/);
   });
-  it("counts an expected loss as falling earnings", async () => {
+  it("counts an expected loss as falling earnings, over the two years together", async () => {
     const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, -1, -2, 2), forecast(2028, 1, -3, 3)] }));
-    expect(data.fwdGrowthY1).toBe(-100);
-    expect(data.fwdGrowthY2).toBe(100);
-    expect(data.fwdGrowthY1Bear).toBe(-100);
-    expect(data.fwdGrowthY2Bear).toBe(-50);
+    // 4 → 1 in two years is −50% a year; the low case ends in a loss
+    expect([data.fwdGrowthY1, data.fwdGrowthY2]).toEqual([-50, -50]);
+    expect([data.fwdGrowthY1Bear, data.fwdGrowthY2Bear]).toEqual([-100, -100]);
     expect(data.fwdGrowthY1Bull).toBe(-50);
     expect(data.fwdGrowthY2Bull).toBe(50);
+  });
+  it("counts a loss in the second year the same way", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5), forecast(2028, -1)] }));
+    expect([data.fwdGrowthY1, data.fwdGrowthY2]).toEqual([-100, -100]);
+  });
+  it("uses the base forecasts for a low or high case that is missing", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 6, 0, 8), forecast(2028, 3, 0, 9)] }));
+    const s = growthScenarios(data);
+    expect(s.base).toMatchObject({ y1: 50, y2: -50 });
+    expect(s.bear).toEqual(s.base);
+    expect(s.bull).toMatchObject({ y1: 100, y2: 12.5 });
   });
   it("treats a zero forecast as missing, not as a collapse", async () => {
     const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5), forecast(2028, 0)] }));

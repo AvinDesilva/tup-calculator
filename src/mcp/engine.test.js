@@ -49,6 +49,22 @@ describe("MCP server", () => {
     expect(text).not.toContain("$");
   });
 
+  it("carries on without forecasts or dividends when their feeds fail, as the site does", async () => {
+    stubCompany(COMPANIES.VZ);
+    const answer = vi.mocked(fetch).getMockImplementation();
+    vi.mocked(fetch).mockImplementation(async url => /analyst-estimates|dividends/.test(String(url)) ? new Response("", { status: 500 }) : answer(url));
+    const { data, result } = await engine.analyzeStock("VZ", "key");
+    expect(data.fwdGrowthY2).toBeNull();
+    expect(result).toEqual(calcTUP(toInputState(await lookupTicker("VZ", () => {})), "standard"));
+  });
+
+  it("sets a lifecycle stage only when growth and margin are both known", () => {
+    const grower = { revenueGrowth: 30, ttmEPS: 5, dividendYield: 0 };
+    expect(engine.lifecycleFromRates({ ...grower, operatingMargin: 25 })).toBe("high_growth");
+    expect(engine.lifecycleFromRates(grower)).toBeNull();
+    expect(engine.lifecycleFromRates({ ...grower, revenueGrowth: undefined, operatingMargin: 25 })).toBeNull();
+  });
+
   it("explains a plan that doesn't cover the stock", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 402 })));
     await expect(engine.analyzeStock("X", "key")).rejects.toThrow(/plan/);

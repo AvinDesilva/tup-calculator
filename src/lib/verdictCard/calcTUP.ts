@@ -7,6 +7,11 @@ export function netDebtPerShare(inp: Pick<InputState, "debt" | "cash" | "shares"
   return inp.isFinancial ? 0 : (inp.debt - inp.cash) / inp.shares;
 }
 
+/** Growth per year over two years, all as fractions. Earnings can't fall by more than all of them. */
+export function twoYearRate(y1: number, y2: number): number {
+  return Math.sqrt(Math.max(0, 1 + y1) * Math.max(0, 1 + y2)) - 1;
+}
+
 /**
  * Core TUP (Time Until Payback) calculation engine.
  *
@@ -52,10 +57,7 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
     const histBlended = (histRate + fwd1Rate) / 2;
 
     // Forward Compound CAGR: geometric mean of Y1 and Y2 rates
-    const fwdProduct = (1 + fwd1Rate) * (1 + fwd2Rate);
-    const fwdCompoundCAGR = fwdProduct > 0
-      ? Math.sqrt(fwdProduct) - 1
-      : (fwd1Rate + fwd2Rate) / 2;  // fallback for extreme negatives
+    const fwdCompoundCAGR = twoYearRate(fwd1Rate, fwd2Rate);
 
     grTerminal = (histBlended + fwdCompoundCAGR) / 2 + divBonus;
     grY1 = grTerminal;

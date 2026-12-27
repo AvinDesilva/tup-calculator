@@ -2,6 +2,7 @@ import { useState } from "react";
 import { f } from "../../../lib/utils.ts";
 import { SectionLabel, DerivedStat } from "../../primitives";
 import type { GrowthAssumptionsProps } from "./GrowthAssumptions.types.ts";
+import { twoYearRate } from "../../../lib/verdictCard/calcTUP.ts";
 
 export function GrowthAssumptions({
   inp, growthPeriod, growthYears, epsGrowthHistory, onGrowthPeriodChange,
@@ -19,10 +20,7 @@ export function GrowthAssumptions({
   // Historical Blended: (Hist CAGR + Y1) / 2
   const histBlended = (histRate + fwd1) / 2;
   // Forward Compound CAGR: geometric mean of Y1 and Y2 (in %)
-  const fwdProduct = (1 + fwd1 / 100) * (1 + fwd2 / 100);
-  const fwdCompoundCAGR = (fwdProduct > 0
-    ? Math.sqrt(fwdProduct) - 1
-    : (fwd1 / 100 + fwd2 / 100) / 2) * 100;
+  const fwdCompoundCAGR = twoYearRate(fwd1 / 100, fwd2 / 100) * 100;
   // Terminal: (Historical Blended + Forward Compound) / 2
   const blendedTerminal = (histBlended + fwdCompoundCAGR) / 2;
 
