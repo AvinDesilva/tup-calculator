@@ -57,7 +57,7 @@ function formatTUPResult(data, result) {
     data.fwdGrowthY2 != null ? `- Forward Growth Y2: ${fmt(data.fwdGrowthY2)}%` : null,
     `- Blended Growth Rate (used in calc): ${fmt(result.gr * 100)}%`,
     result.growthLimit ? `- Growth Limit: earnings growth is held to 30% a year after year 1, because only about 1 in 10 companies keep up more for five years. Without the limit, payback would be ${result.growthLimit.paybackWithout ?? "30+"} years` : null,
-    `- Decay Model: Fixed Friction. After a hold period set by the lifecycle stage, growth fades 5 points a year to 3% plus the dividend yield`,
+    `- Decay Model: Fixed Friction. ${data.lifecycleStage ? "After a hold period set by the lifecycle stage, growth" : "The lifecycle stage is unknown, so there is no hold period: growth"} fades 5 points a year to 3% plus the dividend yield`,
     ``,
     `## Payback Schedule (first 15 years)`,
     `| Year | Growth Rate | Annual EPS | Cumulative | Remaining |`,

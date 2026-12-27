@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
+import { growthScenarios } from "../lib/verdictCard/growthScenarios.ts";
 import { toInputState } from "../lib/verdictCard/toInputState.ts";
 import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
@@ -152,11 +153,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     setGrowthValues({ g5: data.historicalGrowth5yr, g10: data.historicalGrowth });
     setGrowthYears({ short: data.epsYearsShort, long: data.epsYearsLong });
     setGrowthScenario("base");
-    setScenarioValues({
-      bear: { y1: data.fwdGrowthY1Bear ?? data.fwdGrowthY1, y2: data.fwdGrowthY2Bear, cagr: data.fwdCAGRBear },
-      base: { y1: data.fwdGrowthY1, y2: data.fwdGrowthY2, cagr: data.fwdCAGR },
-      bull: { y1: data.fwdGrowthY1Bull ?? data.fwdGrowthY1, y2: data.fwdGrowthY2Bull, cagr: data.fwdCAGRBull },
-    });
+    setScenarioValues(growthScenarios(data));
     let finalGrowthPeriod: "5yr" | "10yr" = "5yr";
     const origInp = toInputState(data);
     let finalInp = origInp;

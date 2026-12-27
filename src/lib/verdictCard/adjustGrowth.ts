@@ -1,9 +1,12 @@
 import type { InputState } from "../types.ts";
+import { calcTUP } from "./calcTUP.ts";
 
-/** Shifts every growth input by `points`, as the − and + buttons do. */
+const overallRate = (inp: InputState) => (calcTUP(inp, "standard")?.gr ?? 0) * 100;
+
+/** Moves the overall growth rate by `points`, as the − and + buttons do. */
 export function stepGrowth(inp: InputState, points: number): InputState {
   const shift = (rate: number) => Math.max(-100, rate + points);
-  return {
+  const shifted = {
     ...inp,
     historicalGrowth: shift(inp.historicalGrowth),
     analystGrowth: shift(inp.analystGrowth),
@@ -12,6 +15,9 @@ export function stepGrowth(inp: InputState, points: number): InputState {
     fwdCAGR: inp.fwdCAGR != null ? shift(inp.fwdCAGR) : null,
     growthOverrides: {},
   };
+  // Near -100% shifting the inputs can move the blend by far more or less than the step
+  const target = Math.max(-100, overallRate(inp) + points);
+  return Math.abs(overallRate(shifted) - target) < 0.1 ? shifted : setGrowth(inp, target);
 }
 
 /** Sets the inputs so the overall growth rate, dividend included, comes out at `rate`. */
