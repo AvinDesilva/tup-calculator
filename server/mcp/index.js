@@ -27,7 +27,7 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { z } = require("zod");
-const { calcTUP, classifyLifecycle, analyzeStock } = require("./engine.cjs");
+const { calcTUP, lifecycleFromRates, analyzeStock } = require("./engine.cjs");
 const { searchTickers } = require("./fmp.js");
 const { formatTUPResult } = require("./format.js");
 
@@ -77,8 +77,8 @@ Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced 
     currentPrice: z.number().describe("Current stock price"),
     sma200: z.number().optional().default(0).describe("200-day simple moving average price (for falling knife detection)"),
     dividendYield: z.number().optional().default(0).describe("Dividend yield as percentage (e.g., 2.5 for 2.5%)"),
-    operatingMargin: z.number().optional().describe("Operating margin as percentage (e.g., 30 for 30%) — used with revenueGrowth for the lifecycle stage"),
-    revenueGrowth: z.number().optional().describe("Annual revenue growth over the last 3 years as percentage. Sets the lifecycle stage, which decides how long growth holds before fading"),
+    operatingMargin: z.number().optional().describe("Operating margin as percentage (e.g., 30 for 30%) — needed with revenueGrowth for the lifecycle stage"),
+    revenueGrowth: z.number().optional().describe("Annual revenue growth over the last 3 years as percentage. Give operatingMargin too. Sets the lifecycle stage, which decides how long growth holds before fading"),
     currency: z.string().optional().default("USD").describe("ISO code of the currency all amounts are in (e.g., USD, GBP)"),
     sector: z.string().optional().default("Unknown").describe("Company sector. Debt and cash are left out of the calculation for 'Financial Services'"),
     industry: z.string().optional().default("Unknown").describe("Company industry"),
@@ -86,15 +86,7 @@ Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced 
   },
   async (params) => {
     try {
-      // The site's own rule, given growth and margin rather than full accounts
-      const lifecycleStage = params.revenueGrowth != null
-        ? classifyLifecycle({
-            revenueHistory: [100 + params.revenueGrowth, 100],
-            netIncome: params.ttmEPS,
-            operatingIncome: (100 + params.revenueGrowth) * (params.operatingMargin ?? 0) / 100,
-            dividendYield: params.dividendYield,
-          })
-        : null;
+      const lifecycleStage = lifecycleFromRates(params);
       const isFinancial = params.sector === "Financial Services";
 
       const inp = {

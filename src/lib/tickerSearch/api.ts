@@ -381,6 +381,19 @@ function forecastGrowth(next: number, prev: number): number | null {
   return holdGrowth(((next - prev) / Math.abs(prev)) * 100);
 }
 
+/**
+ * Growth in % for next year and the year after. If either is expected to be a
+ * loss, both are the yearly rate over the two years together: a fall into a loss
+ * and the rise out of it can't be averaged.
+ */
+function forecastGrowths(current: number, next: number, after: number): [number | null, number | null] {
+  if (next && after && (next < 0 || after < 0)) {
+    const rate = after > 0 ? (Math.sqrt(after / current) - 1) * 100 : -100;
+    return [rate, rate];
+  }
+  return [forecastGrowth(next, current), forecastGrowth(after, next)];
+}
+
 export interface EarningsData {
   income: FMPIncomeStatement[];
   estimates: FMPEstimate[];
@@ -413,7 +426,7 @@ export async function lookupTickerForScreen(ticker: string): Promise<TickerData 
   const expectsEarnings = earnings.estimates.some(e => (e.epsAvg ?? 0) > 0);
   if (!hasEarnings && !expectsEarnings) return null;
 
-  return lookupTicker(t, () => {}, earnings);
+  return lookupTicker(t, () => {}, { paybackOnly: true, earnings });
 }
 
 // ─── Exchange rates ───────────────────────────────────────────────────────────
@@ -454,13 +467,14 @@ async function fetchFxRate(from: string, to: string): Promise<{ rate: number; li
 /**
  * Fetches all FMP endpoints in parallel and derives every calculator field.
  *
- * `screen` is for dice-roll screening: it reuses statements that were already
- * fetched and skips cash flows and price history, which don't affect payback.
+ * `paybackOnly` skips cash flows and price history, which don't affect payback.
+ * `earnings` is for dice-roll screening: it reuses statements that were already
+ * fetched, and a passing server error fails the lookup so the roll can retry it.
  */
 export async function lookupTicker(
   ticker: string,
   log: (msg: string) => void,
-  screen?: EarningsData,
+  { paybackOnly = false, earnings }: { paybackOnly?: boolean; earnings?: EarningsData } = {},
 ): Promise<TickerData> {
   const t = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9$.-]{1,10}$/.test(t)) {
@@ -480,11 +494,11 @@ export async function lookupTicker(
     fetchFMP<FMPBalanceSheet[]>(`balance-sheet-statement?symbol=${t}&limit=6`).then(d => { log("  ✓ /balance-sheet-statement — debt, cash (6 yrs)"); return d; }),
 
     // 4) Income Statement (12 years — need 11 data points for true 10-year CAGR)
-    (screen ? Promise.resolve(screen.income) : fetchIncome(t)).then(d => { log("  ✓ /income-statement — revenue, net income (12 yrs)"); return d; }),
+    (earnings ? Promise.resolve(earnings.income) : fetchIncome(t)).then(d => { log("  ✓ /income-statement — revenue, net income (12 yrs)"); return d; }),
 
     // 5) Analyst Estimates — swallow free-plan 404s, but let RateLimitError
     //    propagate so rollDice can classify the failure correctly.
-    (screen ? Promise.resolve(screen.estimates) : fetchEstimates(t))
+    (earnings ? Promise.resolve(earnings.estimates) : fetchEstimates(t))
       .then(d => { log("  ✓ /analyst-estimates — forward EPS & revenue est."); return d; })
       .catch(e => {
         if (e instanceof RateLimitError) throw e;
@@ -498,13 +512,13 @@ export async function lookupTicker(
     fetchFMP<FMPDividend[] | FMPDividendHistory>(`dividends?symbol=${t}&limit=8`)
       .then(d => { log("  ✓ /dividends — dividend history for forward yield"); return d; })
       .catch(e => {
-        if (e instanceof RateLimitError || (screen && !(e instanceof StockDataError))) throw e;
+        if (e instanceof RateLimitError || (earnings && !(e instanceof StockDataError))) throw e;
         log("  ⚠ /dividends — not available");
         return [] as FMPDividend[];
       }),
 
     // 7) Cash Flow Statement (12 years — matches income statement window)
-    screen ? Promise.resolve([] as FMPCashFlow[]) : fetchFMP<FMPCashFlow[]>(`cash-flow-statement?symbol=${t}&limit=12`)
+    paybackOnly ? Promise.resolve([] as FMPCashFlow[]) : fetchFMP<FMPCashFlow[]>(`cash-flow-statement?symbol=${t}&limit=12`)
       .then(d => { log("  ✓ /cash-flow-statement — operating/investing/financing flows"); return d; })
       .catch(e => {
         if (e instanceof RateLimitError) throw e;
@@ -515,7 +529,7 @@ export async function lookupTicker(
     // 8) Historical price (monthly-sampled, last 5 years). Uses /api/historical-price
     //    (a separate proxy route), so 429s come back as r.status — surface them as
     //    RateLimitError to match the FMP path's classification.
-    screen ? Promise.resolve({ priceHistory: [] as HistoricalPricePoint[] }) : fetch(`/api/historical-price?symbol=${t}`)
+    paybackOnly ? Promise.resolve({ priceHistory: [] as HistoricalPricePoint[] }) : fetch(`/api/historical-price?symbol=${t}`)
       .then(r => {
         if (r.status === 429) throw new RateLimitError(null);
         return r.ok ? (r.json() as Promise<{ priceHistory: HistoricalPricePoint[] }>) : { priceHistory: [] as HistoricalPricePoint[] };
@@ -772,7 +786,7 @@ export async function lookupTicker(
   const epsTp2       = epsOf(estFwd3);    // EPS_T+2 (year after)
 
   let analystGrowth  = avgHistGrowth * 0.8;
-  const estimatedG1 = epsT > 0 ? forecastGrowth(epsTp1, epsT) : null;
+  const [estimatedG1, fwdGrowthY2] = epsT > 0 ? forecastGrowths(epsT, epsTp1, epsTp2) : [null, null];
   if (estimatedG1 != null) {
     analystGrowth = estimatedG1;
   } else {
@@ -790,8 +804,6 @@ export async function lookupTicker(
   const fwdGrowthY1 = analystGrowth; // G1: (EPS_T+1 / EPS_T) - 1
   let fwdCAGRValue: number | null = null;
 
-  // G2: (EPS_T+2 / EPS_T+1) - 1
-  const fwdGrowthY2 = estimatedG1 != null ? forecastGrowth(epsTp2, epsTp1) : null;
   // Terminal CAGR: annualized growth from EPS_T to EPS_T+2 (3-year span)
   if (epsT > 0 && epsTp2 > 0) {
     fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100;
@@ -817,14 +829,12 @@ export async function lookupTicker(
 
   if (epsT > 0) {
     // Bear: G1 = (epsLow_T+1 / epsAvg_T) - 1
-    fwdGrowthY1Bear = forecastGrowth(epsTp1Bear, epsT);
-    fwdGrowthY2Bear = forecastGrowth(epsTp2Bear, epsTp1Bear);
+    [fwdGrowthY1Bear, fwdGrowthY2Bear] = forecastGrowths(epsT, epsTp1Bear, epsTp2Bear);
     if (epsTp2Bear > 0) fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100;
     else if (epsTp1Bear > 0) fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100;
 
     // Bull: G1 = (epsHigh_T+1 / epsAvg_T) - 1
-    fwdGrowthY1Bull = forecastGrowth(epsTp1Bull, epsT);
-    fwdGrowthY2Bull = forecastGrowth(epsTp2Bull, epsTp1Bull);
+    [fwdGrowthY1Bull, fwdGrowthY2Bull] = forecastGrowths(epsT, epsTp1Bull, epsTp2Bull);
     if (epsTp2Bull > 0) fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100;
     else if (epsTp1Bull > 0) fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100;
   }
