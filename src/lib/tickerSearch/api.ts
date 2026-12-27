@@ -4,6 +4,7 @@ import { RequestPacer } from "../diceRoll/pacer.ts";
 import { f, compactAmount } from "../utils.ts";
 import { listingCurrency, fallbackRate, convertStatements, currencySymbol } from "../currency.ts";
 import type { FxRates } from "../currency.ts";
+import { ETFS, type EtfUniverse } from "./etf.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
   TickerData, HistoricalPricePoint, RollFilters, ExchangeFilter,
@@ -37,6 +38,7 @@ export async function searchTickers(query: string): Promise<SearchResult[]> {
 interface ScreenerRow {
   symbol: string;
   marketCap?: number;
+  country?: string;
   isEtf?: boolean;
   isFund?: boolean;
 }
@@ -60,9 +62,23 @@ const PREFERRED_SHARE = /-P[A-Z]?(\.|$)/;
 
 const _poolCache = new Map<string, string[]>();
 
+/** Tickers in the index an ETF tracks, or in one sector of it. */
+async function fetchIndexMembers({ index, sector }: EtfUniverse): Promise<Set<string>> {
+  const rows = await fetchFMP<Array<{ symbol?: string; sector?: string }>>(index);
+  const members = new Set<string>();
+  for (const r of rows ?? []) {
+    // The screener writes share classes with a dash (BRK-B)
+    if (r.symbol && (!sector || r.sector === sector)) members.add(r.symbol.toUpperCase().replace(".", "-"));
+  }
+  if (members.size === 0) throw new Error("Unable to load this ETF's companies. Please try again.");
+  return members;
+}
+
 export async function fetchFilteredPool(filters: RollFilters): Promise<string[]> {
-  const { sector, exchange, marketCap } = filters;
-  const cacheKey = [sector, [...exchange].sort().join(","), [...marketCap].sort().join(",")].join("|");
+  const { sector, exchange, marketCap, indexEtf } = filters;
+  const universe = ETFS.find(e => e.ticker === indexEtf);
+  if (indexEtf && !universe) throw new Error(`${indexEtf} isn't a supported ETF.`);
+  const cacheKey = [sector, [...exchange].sort().join(","), [...marketCap].sort().join(","), indexEtf].join("|");
   const cached = _poolCache.get(cacheKey);
   if (cached) return cached;
 
@@ -78,9 +94,10 @@ export async function fetchFilteredPool(filters: RollFilters): Promise<string[]>
   }
 
   const screens = exchange.length > 0 ? exchange.flatMap(e => EXCHANGE_SCREENS[e]) : US_SCREENS;
-  const responses = await Promise.all(
-    screens.map(s => fetchFMP<ScreenerRow[]>(`company-screener?${params.join("&")}&${s}`))
-  );
+  const [members, ...responses] = await Promise.all([
+    universe ? fetchIndexMembers(universe) : null,
+    ...screens.map(s => fetchFMP<ScreenerRow[]>(`company-screener?${params.join("&")}&${s}`)),
+  ]);
 
   const symbols = new Set<string>();
   for (const r of responses.flatMap(rows => rows ?? [])) {
@@ -88,7 +105,9 @@ export async function fetchFilteredPool(filters: RollFilters): Promise<string[]>
     // Handles non-contiguous multi-select like Micro + Large
     const cap = r.marketCap;
     if (tiers.length > 1 && cap != null && !tiers.some(t => cap >= t.min && cap < t.max)) continue;
-    symbols.add(r.symbol.toUpperCase());
+    const symbol = r.symbol.toUpperCase();
+    if (members && !members.has(symbol) && !(universe?.totalMarket && r.country === "US")) continue;
+    symbols.add(symbol);
   }
 
   const pool = [...symbols];

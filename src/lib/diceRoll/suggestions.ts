@@ -47,6 +47,10 @@ export async function suggestBroaderFilters(
 
   const wider: Array<{ label: string; filters: RollFilters }> = neighbours(CAP_ORDER, filters.marketCap)
     .map(cap => ({ label: `Add ${cap} cap`, filters: { ...filters, marketCap: [...filters.marketCap, cap] } }));
+  if (filters.indexEtf) {
+    // First, because a fund is usually the narrowest filter
+    wider.unshift({ label: `Look beyond ${filters.indexEtf}`, filters: { ...filters, indexEtf: "" } });
+  }
   if (filters.exchange.some(e => e === "LSE" || e === "TSX")) {
     // An empty list means US only, which would drop the chosen exchange
     wider.push({ label: "Add US exchanges", filters: { ...filters, exchange: [...new Set([...filters.exchange, "NYSE" as const, "NASDAQ" as const])] } });

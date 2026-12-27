@@ -269,7 +269,6 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               <button
                 {...holdDown}
                 aria-label="Decrease growth rate"
-                onClick={e => e.preventDefault()}
                 style={{
                   ...stepBtnBase,
                   background: "rgba(255,77,0,0.10)",
@@ -282,7 +281,6 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               <button
                 {...holdUp}
                 aria-label="Increase growth rate"
-                onClick={e => e.preventDefault()}
                 style={{
                   ...stepBtnBase,
                   background: "rgba(16,217,126,0.10)",
