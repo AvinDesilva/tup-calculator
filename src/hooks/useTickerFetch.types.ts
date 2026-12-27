@@ -7,7 +7,7 @@ import type { RollSuggestion } from "../lib/diceRoll/suggestions.ts";
 
 export type DiceStatusState =
   | { kind: "rolling"; stats: RollStats | null }
-  | { kind: "match"; stats: RollStats; recent: string[] }
+  | { kind: "match"; recent: string[] }
   // suggestions stay null while they are being worked out
   | { kind: "paused" | "exhausted" | "empty"; stats: RollStats; suggestions: RollSuggestion[] | null };
 
