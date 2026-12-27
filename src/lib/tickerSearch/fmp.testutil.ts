@@ -5,7 +5,9 @@ import type { CompanyData } from "./realCompanies.fixture.ts";
 export function stubCompany(c: CompanyData): void {
   vi.stubGlobal("fetch", vi.fn(async (url: string | URL) => {
     const u = String(url);
-    const data = u.includes("historical-price") ? { priceHistory: [] }
+    const pair = Object.keys(c.fx ?? {}).find(p => u.includes(`/quote?symbol=${p}`));
+    const data = pair ? [{ price: c.fx![pair] }]
+      : u.includes("historical-price") ? { priceHistory: [] }
       : u.includes("/profile") ? [c.profile]
       : u.includes("/quote") ? [c.quote]
       : u.includes("/balance-sheet") ? c.balance

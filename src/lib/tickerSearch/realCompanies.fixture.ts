@@ -8,6 +8,8 @@ export interface CompanyData {
   income: FMPIncomeStatement[];
   estimates: FMPEstimate[];
   dividends: FMPDividend[];
+  /** Exchange rates by pair, such as JPYUSD. */
+  fx?: Record<string, number>;
 }
 
 const M = 1e6;
@@ -36,6 +38,19 @@ const company = (
   estimates: estimates(estimateRows),
   dividends: dividends.map(([date, adjDividend]) => ({ date, adjDividend, frequency: "Quarterly" })),
 });
+
+/** Nintendo's US listing: priced in dollars, with accounts in yen and half-yearly dividends. */
+const japaneseAdr = (c: CompanyData, jpyUsd: number): CompanyData => {
+  const inYen = { reportedCurrency: "JPY" };
+  return {
+    ...c,
+    profile: { ...c.profile, exchange: "OTC", country: "JP" },
+    balance: c.balance.map(row => ({ ...row, ...inYen })),
+    income: c.income.map(row => ({ ...row, ...inYen })),
+    dividends: c.dividends.map(row => ({ ...row, frequency: "Semi-Annual" })),
+    fx: { JPYUSD: jpyUsd },
+  };
+};
 
 export const COMPANIES = {
   AAPL: company("Technology", 5023345574000, 345.67, 312.31, 94479, 56722, [
@@ -171,4 +186,21 @@ export const COMPANIES = {
     ["2026-12-28", 0.15], ["2026-10-14", 0.15], ["2026-07-06", 0.15], ["2026-03-30", 0.15],
     ["2025-12-29", 0.115], ["2025-10-03", 0.115], ["2025-07-07", 0.115], ["2025-03-31", 0.115],
   ]),
+  NTDOY: japaneseAdr(company("Technology", 67136131432, 14.35, 12.75475, 7544.581, 2226470.876, [
+    ["2026-03-31", 449629.904, 4653.388, 4653.388, 95.87, 2452546.123, 381835.941],
+    ["2025-03-31", 278806, 4656.98, 4656.98, 59.87, 1164922],
+    ["2024-03-31", 490602, 4656.94, 4656.94, 105.35, 1671865],
+    ["2023-03-31", 432768, 4660.852, 4660.852, 92.85, 1601677],
+    ["2022-03-31", 477691, 4721.76, 4721.76, 101.17, 1695344],
+    ["2021-03-31", 480376, 4764.92, 4764.92, 100.82, 1758910],
+  ], [
+    ["2031-03-31", 114.35114, 97.84986, 130.41794],
+    ["2030-03-31", 127.76343, 109.32671, 145.71471],
+    ["2029-03-31", 99.81382, 85.41033, 113.83807],
+    ["2028-03-31", 90.90292, 73.04699, 107.13558],
+    ["2027-03-31", 88.34796, 82.255, 95.96416],
+  ], [
+    ["2027-03-30", 0.13566], ["2026-09-30", 0.11856], ["2026-03-31", 0.27269], ["2025-09-30", 0.06765],
+    ["2025-03-31", 0.14677], ["2024-09-30", 0.058228], ["2024-03-28", 0.20316], ["2023-09-29", 0.13577],
+  ]), 0.00617059),
 } satisfies Record<string, CompanyData>;

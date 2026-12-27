@@ -20,6 +20,7 @@ const EXPECTED = {
   INTC: { adj: 58.80, ttm: -0.05, fwd: 1.49, growth: 10.07, stage: "decline", payback: null, listed: null },
   PLTR: { adj: 205.15, ttm: 0.70, fwd: 1.70, growth: 62.81, stage: "high_growth", payback: 27, listed: 28 },
   MU: { adj: 726.36, ttm: 75.15, fwd: 179.75, growth: 22.20, stage: "high_growth", payback: 4, listed: 4 },
+  NTDOY: { adj: 11.42, ttm: 0.59, fwd: 0.55, growth: 5.43, stage: "high_growth", payback: 14, listed: 17 },
 };
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime("2026-12-27"); });

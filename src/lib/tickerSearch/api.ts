@@ -247,20 +247,39 @@ function inferDivFreq(records: FMPDividend[]): number {
 
 const dividendAmount = (d: FMPDividend) => d.adjDividend || d.dividend || 0;
 
-/** Whether the next payment is overdue by more than half a period plus a month. */
-function hasStopped(lastDate: string | undefined, freq: number, now: Date): boolean {
-  const daysSince = (now.getTime() - new Date(lastDate ?? "").getTime()) / DAY_MS;
-  return daysSince > (365 / freq) * 1.5 + 30; // false for an unknown date
+const isSpecial = (d: FMPDividend) => /special/i.test(d.frequency ?? "");
+const labelledFreq = (d: FMPDividend) => DIV_FREQ_MAP[(d.frequency || "").toLowerCase().replace(/[^a-z-]/g, "")];
+
+/** Days from one date to a later one; NaN if either is unknown. */
+const daysBetween = (from: string | undefined, to: string | undefined) =>
+  (new Date(to ?? "").getTime() - new Date(from ?? "").getTime()) / DAY_MS;
+
+/** Payments a year: as labelled, else judged from the gaps. A lone payment counts as yearly. */
+const paymentsPerYear = (payments: FMPDividend[]) =>
+  labelledFreq(payments[0]) || (payments.length > 1 ? inferDivFreq(payments) : 1);
+
+/**
+ * Drops payments over 3× the two before them, which may be specials nobody
+ * labelled. A real raise is repeated, so a similar newer payment keeps it.
+ */
+function dropOneOffs(payments: FMPDividend[]): FMPDividend[] {
+  // Half-yearly payments alternate in size, so there one earlier payment proves nothing
+  const needed = paymentsPerYear(payments) === 2 ? 2 : 1;
+  return payments.filter((p, i) => {
+    const earlier = payments.slice(i + 1, i + 3);
+    if (earlier.length < needed) return true;
+    const others = i > 0 ? [payments[i - 1], ...earlier] : earlier;
+    return dividendAmount(p) <= 3 * Math.max(...others.map(dividendAmount));
+  });
 }
 
 /** A year of dividends at the current rate, from regular payments, newest first. */
-function annualDividend(amounts: number[], freq: number): number {
-  // A jump to over 3× the last two payments may be an unlabelled special. A real raise repeats.
-  const oneOff = amounts[0] > 3 * Math.max(amounts[1], amounts[2] ?? 0);
-  const current = oneOff ? amounts.slice(1) : amounts;
+function annualDividend([latest, previous]: FMPDividend[], freq: number): number {
   // Half-yearly payments are often uneven, a small interim then a larger final
-  if (freq === 2 && current.length > 1) return current[0] + current[1];
-  return current[0] * freq;
+  const isOtherHalf = freq === 2 && previous != null
+    && (labelledFreq(previous) ?? 2) === 2
+    && !(daysBetween(previous.date, latest.date) > 300);
+  return isOtherHalf ? dividendAmount(latest) + dividendAmount(previous) : dividendAmount(latest) * freq;
 }
 
 /** Normalise a raw yield value: reject junk (<=0 or >25%), scale fractions to %. */
@@ -289,22 +308,31 @@ export function resolveDividendYield(args: {
   const divRecs: FMPDividend[] = Array.isArray(divHistory)
     ? divHistory
     : (divHistory?.historical ?? []);
-  const regular = divRecs.filter(d => dividendAmount(d) > 0 && !/special/i.test(d.frequency ?? ""));
+  const paid    = divRecs.filter(d => dividendAmount(d) > 0);
+  const regular = paid.filter(d => !isSpecial(d));
   if (regular.length > 0) {
-    const freq = DIV_FREQ_MAP[(regular[0].frequency || "").toLowerCase().replace(/[^a-z-]/g, "")]
-      || (regular.length > 1 ? inferDivFreq(regular) : 1);
-    if (hasStopped(regular[0].date, freq, args.now ?? new Date())) {
+    const current = dropOneOffs(regular);
+    const freq    = paymentsPerYear(current);
+    // Overdue by more than half a period plus a month; never true for unknown dates
+    const isOverdue = (last: string | undefined, by: string | undefined) => daysBetween(last, by) > (365 / freq) * 1.5 + 30;
+    // A one-off paid long after the last regular payment doesn't restart the dividend
+    if (isOverdue(regular[0].date, (args.now ?? new Date()).toISOString()) || isOverdue(current[0].date, regular[0].date)) {
       // The fallbacks below may still report the old rate, so stop here
-      log(`  … No dividend since ${regular[0].date} — treating it as stopped`);
-      return { dividendYield: 0, divNote: `No dividend since ${regular[0].date}`, unavailable: false };
+      log(`  … No regular dividend since ${current[0].date} — treating it as stopped`);
+      return { dividendYield: 0, divNote: `No regular dividend since ${current[0].date}`, unavailable: false };
     }
     // One payment alone may be a one-off
     if (regular.length > 1 && livePrice > 0) {
-      const annual  = annualDividend(regular.map(dividendAmount), freq);
+      const annual  = annualDividend(current, freq);
       dividendYield = (annual / livePrice) * 100;
       divNote       = `${annual.toFixed(4)} a year (${freq} payments) ÷ ${livePrice.toFixed(2)}`;
       log(`  ✓ Fwd div yield (dividends): ${dividendYield.toFixed(2)}%`);
     }
+  }
+  if (regular.length < 2 && regular.length < paid.length) {
+    // The fallbacks below count special dividends too
+    log(`  … Only special dividends, or too few regular ones to go by`);
+    return { dividendYield: 0, divNote: "No regular dividend", unavailable: false };
   }
 
   // Tier 2: quote.dividendYield (present on some FMP shapes, not stable /quote).
