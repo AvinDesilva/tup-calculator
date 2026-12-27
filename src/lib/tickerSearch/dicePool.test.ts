@@ -59,7 +59,7 @@ describe("fetchFilteredPool with an ETF", () => {
 
   it("refuses an unsupported fund instead of ignoring it", async () => {
     const mock = stub(market);
-    await expect(fetchFilteredPool(filters({ indexEtf: "ARKK" }))).rejects.toThrow("ARKK isn't supported");
+    await expect(fetchFilteredPool(filters({ indexEtf: "ARKK" }))).rejects.toThrow("ARKK isn't a supported ETF");
     expect(mock).not.toHaveBeenCalled();
   });
 
