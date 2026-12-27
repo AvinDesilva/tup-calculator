@@ -16,7 +16,7 @@ const NAV_ITEMS = [
   { id: "section-06", label: "06 — Roll the TUP Dice" },
 ];
 
-export function MethodologyPage({ onBack }: MethodologyPageProps) {
+export function MethodologyPage({ onBack, openAt }: MethodologyPageProps) {
   const [activeSection, setActiveSection] = useState("overview");
   const [tocOpen, setTocOpen] = useState(false);
   const observerRef = useRef<IntersectionObserver | null>(null);
@@ -41,6 +41,10 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
     return () => observerRef.current?.disconnect();
   }, []);
 
+
+  useEffect(() => {
+    if (openAt) document.getElementById(openAt)?.scrollIntoView();
+  }, [openAt]);
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -344,10 +348,8 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
 
           <CalloutBlock label="±100% CAGR Threshold">
             A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of
-            a near-zero starting EPS rather than sustainable growth. The{" "}
-            <strong style={{ color: C.text1 }}>Variable Decay Rate</strong> in Step 05 further ensures that
-            even high but legitimate growth rates are reduced aggressively over time, so the threshold
-            and the fade model work together to prevent compounding runaway.
+            a near-zero starting EPS rather than sustainable growth. Growth that is high but real is
+            held to 30% after the first year in Step 05.
           </CalloutBlock>
         </section>
 
@@ -365,8 +367,8 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           <p style={{ fontSize: "14px", color: C.text3, lineHeight: 1.7, margin: "-8px 0 20px", fontStyle: "italic" }}>
             Where EPS<sub>T</sub> is the current fiscal year estimate and EPS<sub>T+1</sub> is the next fiscal year estimate.
             Both come from the same analyst data source, ensuring a consistent accounting basis.
-            A year counts as current until the company has reported it. When a loss is expected, growth
-            is held between −100% and +100%.
+            A year counts as current until the company has reported it. Growth is held
+            between −100% and +100% a year.
           </p>
           <CalloutBlock label="Revenue Fallback">
             If analyst EPS estimates are unavailable, TUP falls back to
@@ -508,6 +510,31 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             </div>
           </div>
 
+          <div id="growth-limit" style={{ scrollMarginTop: "120px" }}>
+            <SubHead>Limit on Very Fast Growth</SubHead>
+          </div>
+          <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
+            Hardly any company keeps growing earnings very fast. In a study of US companies from 1951 to
+            1998, only about one in ten grew earnings per share by more than 30% a year for five years. So
+            TUP counts the first year&apos;s growth in full, and after that carries forward{" "}
+            <strong style={{ color: C.text1 }}>no more than 30% a year</strong>, which then follows the fade
+            models below. Dividend yield isn&apos;t limited, and earnings growth of 30% or less isn&apos;t affected.
+          </p>
+          <FormulaBlock label="Growth in Year n">
+            G(1) = G + Dividend_Yield<br />
+            G(n) = Fade( min(G, 30%) + Dividend_Yield )
+          </FormulaBlock>
+          <CalloutBlock label="Example — 60% Growth, High Growth Stage">
+            Growth runs 60%, 30%, 30%, 25%, 20%, 15% over the first six years. Source: Chan, Karceski and
+            Lakonishok, &ldquo;The Level and Persistence of Growth Rates&rdquo; (2003).
+          </CalloutBlock>
+          <CalloutBlock label="What This Limit Can't Do">
+            It is one rule for every company, based on how companies have grown in the past. It will be too
+            strict for the few that keep growing faster, and too generous for most of the others: nine in
+            ten don&apos;t reach 30% for five years. It also can&apos;t tell when earnings are at a cyclical
+            peak. When the limit applies, a footnote under the year-by-year breakdown shows what payback would be without it.
+          </CalloutBlock>
+
           <SubHead>Fixed Friction (FF) — Default Decay Model</SubHead>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             The <strong style={{ color: C.text1 }}>Fixed Friction</strong> model applies a flat
@@ -562,10 +589,9 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
 
           <SubHead>Lifecycle Fade with Variable Decay Rate</SubHead>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
-            Rather than applying a flat growth cap, TUP uses a <strong style={{ color: C.text1 }}>Lifecycle Fade</strong> model
+            As an alternative to Fixed Friction, TUP offers a <strong style={{ color: C.text1 }}>Lifecycle Fade</strong> model
             with a <strong style={{ color: C.text1 }}>Variable Decay Rate (VDR)</strong> that scales
-            with the initial growth rate. Hyper-growth companies face more aggressive annual reduction,
-            while moderate growers decay gracefully — eliminating the need for a hard cap.
+            with the initial growth rate. Here G is the part of growth that lasts: up to 30%, plus any dividend yield.
           </p>
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 20px" }}>
             The company is classified into one of six lifecycle stages using a multi-factor approach
@@ -611,7 +637,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           </CalloutBlock>
 
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 16px" }}>
-            During the <strong style={{ color: C.text1 }}>Hold Period</strong>, the initial blended growth rate is
+            During the <strong style={{ color: C.text1 }}>Hold Period</strong>, G is
             maintained at full strength. After the hold period expires, the rate decays annually using a
             Variable Decay Rate that scales with the initial growth and is adjusted by multi-factor modifiers:
           </p>
@@ -621,7 +647,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           </FormulaBlock>
 
           <FormulaBlock label="VDR Factor (tiered)">
-            G ≥ 40% → 20% &nbsp;|&nbsp; 20–40% → 15% &nbsp;|&nbsp; &lt;20% → 10%
+            G ≥ 20% → 15% &nbsp;|&nbsp; &lt;20% → 10%
           </FormulaBlock>
 
           <FormulaBlock label="Multi-Factor Adjusted VDR">
@@ -678,15 +704,16 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               <SubHead>Example A — Pre-Profit Start-Up (70% initial, Start-Up, 3% margin, EPS &lt; 0)</SubHead>
             </div>
             {[
-              ["Base VDR",                  "max(2%, 70% × 20%) = 14%",   false],
+              ["Base VDR",                  "max(2%, 30% × 15%) = 4.5%",    false],
               ["Margin modifier",           "3% margin → 1.2×",           false],
               ["Profitability modifier",    "EPS ≤ 0 → 1.25×",            false],
-              ["Adjusted VDR",              "14% × 1.2 × 1.25 = 21%",     false],
+              ["Adjusted VDR",              "4.5% × 1.2 × 1.25 = 6.75%",     false],
               ["Floor",                     "5% (no dividend)",            false],
-              ["Years 1–7 (hold)",          "70%",                         false],
-              ["Year 8",                    "70% − 21% = 49%",            false],
-              ["Year 9",                    "49% − 21% = 28%",            false],
-              ["Year 10",                   "28% − 21% = 7%",             false],
+              ["Year 1",                    "70%",                         false],
+              ["Years 2–7 (hold)",          "30%",                         false],
+              ["Year 8",                    "30% − 6.75% = 23.25%",        false],
+              ["Year 9",                    "23.25% − 6.75% = 16.5%",      false],
+              ["Year 10",                   "16.5% − 6.75% = 9.75%",       false],
               ["Year 11+",                  "5% floor",                    true],
             ].map(([label, val, highlight]) => (
               <div key={label as string} style={{
@@ -707,17 +734,17 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               <SubHead>Example B — Young Growth Company (35% initial, Young Growth, 25% margin)</SubHead>
             </div>
             {[
-              ["Base VDR",                  "max(2%, 35% × 15%) = 5.25%",  false],
+              ["Base VDR",                  "max(2%, 30% × 15%) = 4.5%",  false],
               ["Margin modifier",           "25% margin → 0.8×",           false],
               ["Profitability modifier",    "EPS > 0 → 1.0×",              false],
-              ["Adjusted VDR",              "5.25% × 0.8 = 4.2%",          false],
+              ["Adjusted VDR",              "4.5% × 0.8 = 3.6%",          false],
               ["Floor",                     "5% (no dividend)",             false],
-              ["Years 1–5 (hold)",          "35%",                          false],
-              ["Year 6",                    "35% − 4.2% = 30.8%",          false],
-              ["Year 7",                    "30.8% − 4.2% = 26.6%",        false],
-              ["Year 8",                    "26.6% − 4.2% = 22.4%",        false],
-              ["Year 12",                   "22.4% − (4 × 4.2%) = 5.6%",   false],
-              ["Year 13+",                  "5% floor",                     true],
+              ["Year 1",                    "35%",                          false],
+              ["Years 2–5 (hold)",          "30%",                          false],
+              ["Year 6",                    "30% − 3.6% = 26.4%",           false],
+              ["Year 7",                    "26.4% − 3.6% = 22.8%",         false],
+              ["Year 11",                   "8.4%",                         false],
+              ["Year 12+",                  "5% floor",                     true],
             ].map(([label, val, highlight]) => (
               <div key={label as string} style={{
                 display: "flex", justifyContent: "space-between", alignItems: "baseline",
@@ -765,7 +792,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             The multi-factor VDR ensures that growth rates decay at a pace informed by the company&apos;s actual
             financial quality. Wide-moat companies with high margins hold their growth longer; unprofitable
             companies with speculative estimates fade faster; and dividend payers never drop below a floor
-            that reflects their total shareholder return. No hard ceiling is needed — the math self-corrects.
+            that reflects their total shareholder return.
           </CalloutBlock>
 
           <SubHead>Key Guardrails</SubHead>

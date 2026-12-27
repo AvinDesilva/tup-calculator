@@ -183,7 +183,7 @@ Fallback = median(YoY_1, …, YoY_n) × 100
 
 **Why anchor shifting?** A company like APP with EPS going from $0.10 (near-zero after a bad year) to $6.67 in 5 years produces a raw CAGR of 131% — massively inflated by the low-base anchor. Shifting to the nearest reasonable anchor ($0.45, 4 years back) yields 96% — still high, but grounded in a meaningful starting point. For turnaround companies like HIMS where most historical EPS is negative, the winsorized median captures directional momentum without the distortion.
 
-**±100% CAGR threshold:** A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of a near-zero starting EPS rather than sustainable growth. The Variable Decay Rate (Step 05) further ensures that even high but legitimate growth rates are reduced aggressively over time, so the threshold and the fade model work together to prevent compounding runaway.
+**±100% CAGR threshold:** A 100% CAGR means EPS doubled every year for the entire window — almost always an artifact of a near-zero starting EPS rather than sustainable growth. Growth that is high but real is held to 30% after the first year in Step 05.
 
 ---
 
@@ -197,7 +197,7 @@ The consensus view of professional researchers covering the stock — typically 
 Analyst Growth = (EPS_T+1 − EPS_T) / EPS_T
 ```
 
-Where EPS_T is the current fiscal year estimate and EPS_T+1 is the next fiscal year estimate. Both come from the same analyst data source, ensuring a consistent accounting basis. A year counts as current until the company has reported it. When a loss is expected, growth is held between −100% and +100%.
+Where EPS_T is the current fiscal year estimate and EPS_T+1 is the next fiscal year estimate. Both come from the same analyst data source, ensuring a consistent accounting basis. A year counts as current until the company has reported it. Growth is held between −100% and +100% a year.
 
 **Revenue Fallback:** If analyst EPS estimates are unavailable, TUP falls back to analyst revenue estimates using the same CAGR formula. If no estimates are available at all, the analyst growth defaults to 80% of the historical CAGR.
 
@@ -252,9 +252,20 @@ Total Compounding Rate = Blended Growth + Dividend Yield
 
 The 22.4% Total Compounding Rate is applied year-over-year to project EPS until the cumulative sum equals the Adjusted Price. The dividend yield is added after the average — not inside it — so it doesn't distort the EPS growth signal.
 
+#### Limit on Very Fast Growth
+
+Hardly any company keeps growing earnings very fast: in a study of US companies from 1951 to 1998, only about one in ten grew earnings per share by more than 30% a year for five years ([Chan, Karceski and Lakonishok, 2003](https://www.nber.org/papers/w8282)). So the first year's growth counts in full, and after that no more than 30% a year is carried forward, following the fade models below. Dividend yield isn't limited, and earnings growth of 30% or less isn't affected.
+
+```
+G(1) = G + Dividend_Yield
+G(n) = Fade( min(G, 30%) + Dividend_Yield )
+```
+
+A High Growth company starting at 60% grows 60%, 30%, 30%, 25%, 20%, 15% over its first six years. It is one rule for every company, so it is too strict for the few that keep growing faster, and it can't tell when earnings are at a cyclical peak. When it applies, a footnote under the year-by-year breakdown shows what payback would be without it.
+
 #### Lifecycle Fade with Variable Decay Rate
 
-Rather than applying a flat growth cap, TUP uses a Lifecycle Fade model with a Variable Decay Rate (VDR) that scales with the initial growth rate. Hyper-growth companies face more aggressive annual reduction, while moderate growers decay gracefully — eliminating the need for a hard cap.
+As an alternative to the default Fixed Friction model (a flat 5 points a year after the hold period), TUP offers a Lifecycle Fade model with a Variable Decay Rate (VDR) that scales with the initial growth rate. Here G is the part of growth that lasts: up to 30%, plus any dividend yield.
 
 The company is classified into one of six lifecycle stages using a multi-factor approach inspired by Damodaran's corporate lifecycle framework. Rather than relying on revenue growth alone, classification considers revenue growth (3-year CAGR), profitability, operating margin level, and capital return policy (dividend yield as a maturity signal).
 
@@ -269,7 +280,7 @@ Earlier-stage companies get longer hold periods because their high growth rates 
 | Mature Stable | Profitable, revenue growth 0–5%, or mature company in downturn | 3 years |
 | Decline | Revenue declining (< −5%), or mildly declining without maturity signals | 3 years |
 
-During the **Hold Period**, the initial blended growth rate is maintained at full strength. After the hold period expires, the rate decays annually using a Variable Decay Rate that scales with the initial growth and is adjusted by multi-factor modifiers:
+During the **Hold Period**, G is maintained at full strength. After the hold period expires, the rate decays annually using a Variable Decay Rate that scales with the initial growth and is adjusted by multi-factor modifiers:
 
 **Base Variable Decay Rate:**
 
@@ -280,7 +291,7 @@ VDR_base = max( 2%, G_initial × VDR_Factor )
 **VDR Factor (tiered):**
 
 ```
-G ≥ 40% → 20%  |  20–40% → 15%  |  <20% → 10%
+G ≥ 20% → 15%  |  <20% → 10%
 ```
 
 **Multi-Factor Adjusted VDR:**
@@ -313,19 +324,19 @@ The base VDR is adjusted by additional signals that capture the quality and sust
 **Why these modifiers?** The lifecycle stage and initial growth magnitude capture the broad trajectory, but they miss qualitative differences between companies at the same stage. A "Mature Growth" company with 30% operating margins (wide moat) should decay slower than one with 4% margins (commodity business). Similarly, unprofitable companies with speculative growth estimates should fade faster, and dividend payers deserve a higher growth floor because their total shareholder return includes cash distributions that persist even as EPS growth slows.
 
 **Example A — Pre-Profit Start-Up** (70% initial, Start-Up, 3% margin, EPS < 0):
-- Base VDR: max(2%, 70% × 20%) = 14%
+- Base VDR: max(2%, 30% × 15%) = 4.5%
 - Margin modifier: 3% margin → 1.2×
 - Profitability modifier: EPS ≤ 0 → 1.25×
-- Adjusted VDR: 14% × 1.2 × 1.25 = 21%
+- Adjusted VDR: 4.5% × 1.2 × 1.25 = 6.75%
 - Floor: 5% (no dividend)
-- Years 1–7 (hold): 70% → Year 8: 49% → Year 9: 28% → Year 10: 7% → **Year 11+: 5% floor**
+- Year 1: 70% → Years 2–7 (hold): 30% → Year 8: 23.25% → Year 9: 16.5% → Year 10: 9.75% → **Year 11+: 5% floor**
 
 **Example B — Young Growth Company** (35% initial, Young Growth, 25% margin):
-- Base VDR: max(2%, 35% × 15%) = 5.25%
+- Base VDR: max(2%, 30% × 15%) = 4.5%
 - Margin modifier: 25% margin → 0.8×
-- Adjusted VDR: 5.25% × 0.8 = 4.2%
+- Adjusted VDR: 4.5% × 0.8 = 3.6%
 - Floor: 5% (no dividend)
-- Years 1–5 (hold): 35% → Year 6: 30.8% → Year 8: 22.4% → Year 12: 5.6% → **Year 13+: 5% floor**
+- Year 1: 35% → Years 2–5 (hold): 30% → Year 6: 26.4% → Year 11: 8.4% → **Year 12+: 5% floor**
 
 **Example C — Mature Dividend Blue-Chip** (12% initial, Mature Growth, 30% margin, 3% yield):
 - Base VDR: max(2%, 12% × 10%) = 2%

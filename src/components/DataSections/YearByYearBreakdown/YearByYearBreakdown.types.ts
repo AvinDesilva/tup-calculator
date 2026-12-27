@@ -6,4 +6,5 @@ export interface YearByYearBreakdownProps {
   result: TUPResult | null;
   growthOverrides: Record<number, number>;
   onGrowthChange: (year: number, val: number) => void;
+  onShowGrowthLimit: () => void;
 }
