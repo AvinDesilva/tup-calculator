@@ -8,11 +8,11 @@ import { toInputState } from "../verdictCard/toInputState.ts";
 
 // Real figures through the whole path: market data → inputs → payback.
 // Expected values come from a separate Python calculation written from the
-// methodology page, not from this code. NVIDIA's growth counts its raised
-// dividend at the old rate, because a jump that big is read as a one-off.
+// methodology page, not from this code. Intel's growth has no dividend in it:
+// the last one was paid in August 2024.
 const EXPECTED = {
   AAPL: { adj: 348.27, ttm: 9.10, fwd: 9.41, growth: 10.85, stage: "mature_growth", payback: 19, listed: 19 },
-  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 66.91, stage: "high_growth", payback: 5, listed: 5 },
+  NVDA: { adj: 139.70, ttm: 5.00, fwd: 9.64, growth: 67.59, stage: "high_growth", payback: 5, listed: 5 },
   JPM: { adj: 311.50, ttm: 21.48, fwd: 24.64, growth: 10.14, stage: "high_growth", payback: 10, listed: 10 },
   VZ: { adj: 90.52, ttm: 4.14, fwd: 5.05, growth: 9.44, stage: "mature_stable", payback: 12, listed: 8 },
   PFE: { adj: 36.15, ttm: 1.36, fwd: 3.05, growth: -2.44, stage: "decline", payback: 22, listed: 15 },

@@ -119,6 +119,7 @@ describe("resolveDividendYield — Tier 1 (/dividends history)", () => {
       quote: { dividendYield: undefined },        // stable /quote omits this field
       profile: { lastDividend: 3.04 },
       livePrice: 227.53,
+      now: new Date("2025-06-15"),
       epsScale: 1,
       fxRate: 1,
     });
@@ -128,7 +129,7 @@ describe("resolveDividendYield — Tier 1 (/dividends history)", () => {
     expect(res.unavailable).toBe(false);
   });
 
-  it("filters an outlier special dividend (>3× median) using the median", () => {
+  it("ignores a special dividend that isn't labelled as one", () => {
     const res = resolveDividendYield({
       divHistory: [
         { date: "2025-05-23", adjDividend: 5.00, frequency: "Quarterly" }, // special
@@ -139,10 +140,11 @@ describe("resolveDividendYield — Tier 1 (/dividends history)", () => {
       quote: {},
       profile: {},
       livePrice: 100,
+      now: new Date("2025-06-15"),
       epsScale: 1,
       fxRate: 1,
     });
-    // Uses median $0.50 × 4 / $100 = 2%, not the $5.00 special.
+    // Uses the regular $0.50 × 4 / $100 = 2%, not the $5.00 special.
     expect(res.dividendYield).toBeCloseTo(2, 4);
   });
 
@@ -156,11 +158,57 @@ describe("resolveDividendYield — Tier 1 (/dividends history)", () => {
       quote: {},
       profile: {},
       livePrice: 50,
+      now: new Date("2025-06-15"),
       epsScale: 1,
       fxRate: 1,
     });
     // ~90-day gaps ⇒ quarterly (×4): 0.25 × 4 / 50 = 2%.
     expect(res.dividendYield).toBeCloseTo(2, 4);
+  });
+});
+
+// Payments as FMP returned them on 27 December 2026, newest first
+describe("resolveDividendYield — regular payments, annualised", () => {
+  type Row = [date: string, amount: number, frequency?: string];
+  const annual = (rows: Row[], over: { lastDividend?: number; now?: string } = {}) => resolveDividendYield({
+    divHistory: rows.map(([date, adjDividend, frequency = "Quarterly"]) => ({ date, adjDividend, frequency })),
+    quote: {}, profile: { lastDividend: over.lastDividend }, livePrice: 100, epsScale: 1, fxRate: 1,
+    now: new Date(over.now ?? "2026-12-27"),
+  }).dividendYield; // the price is 100, so this is also the yearly amount
+
+  const INTC: Row[] = [["2024-08-07", 0.125], ["2024-05-06", 0.125], ["2024-02-06", 0.125]];
+  it("counts nothing once a company stops paying, even if the profile still lists a dividend", () => {
+    expect(annual(INTC)).toBe(0);
+    expect(annual(INTC, { lastDividend: 0.5 })).toBe(0);
+    expect(annual(INTC.slice(0, 1), { lastDividend: 0.5 })).toBe(0);
+    expect(annual(INTC, { now: "2024-10-31" })).toBeCloseTo(0.5);
+  });
+  it("allows for a late payment, for each payment schedule", () => {
+    const paid = (frequency: string, gapDays: number, now: string) =>
+      annual([0, 1, 2].map(i => [new Date(Date.UTC(2026, 0, 1) - i * gapDays * 864e5).toISOString().slice(0, 10), 1, frequency]), { now }) > 0;
+    expect([paid("Monthly", 30, "2026-02-25"), paid("Monthly", 30, "2026-04-15")]).toEqual([true, false]);
+    expect([paid("Quarterly", 91, "2026-05-15"), paid("Quarterly", 91, "2026-07-15")]).toEqual([true, false]);
+    expect([paid("Semi-Annual", 182, "2026-09-15"), paid("Semi-Annual", 182, "2026-12-15")]).toEqual([true, false]);
+    expect([paid("Annual", 365, "2027-03-01"), paid("Annual", 365, "2027-09-01")]).toEqual([true, false]);
+  });
+  it("counts a payment that is announced but not yet made", () => {
+    expect(annual([["2027-01-26", 1.89], ["2026-10-26", 1.76], ["2026-07-27", 1.76]])).toBeCloseTo(7.56); // RY.TO
+  });
+
+  const NVDA: Row[] = [["2026-12-02", 0.25], ["2026-09-10", 0.25], ["2026-06-04", 0.25], ["2026-03-11", 0.01], ["2025-12-04", 0.01], ["2025-09-11", 0.01], ["2025-06-11", 0.01]];
+  it("counts a big raise in full once it has been paid twice", () => {
+    expect(annual(NVDA)).toBeCloseTo(1);
+    expect(annual(NVDA.slice(1))).toBeCloseTo(1);
+    expect(annual(NVDA.slice(2), { now: "2026-07-01" })).toBeCloseTo(0.04);
+  });
+  it("leaves out a labelled special", () => {
+    expect(annual([["2026-11-24", 30, "Special"], ["2026-10-30", 1.47], ["2026-07-24", 1.47], ["2026-05-01", 1.47]], { lastDividend: 35.71 })).toBeCloseTo(5.88); // COST
+  });
+  it("adds up uneven half-yearly payments, whichever came last", () => {
+    const DGE: Row[] = [["2026-10-15", 22.75, "Semi-Annual"], ["2026-04-16", 14.8204, "Semi-Annual"], ["2025-10-16", 47.91, "Semi-Annual"]];
+    expect(annual(DGE)).toBeCloseTo(37.57);
+    expect(annual(DGE.slice(1), { now: "2026-05-01" })).toBeCloseTo(62.73);
+    expect(annual([["2026-10-15", 40, "Semi-Annual"], ["2026-04-16", 10, "Semi-Annual"], ["2025-10-16", 40, "Semi-Annual"]])).toBe(50);
   });
 });
 

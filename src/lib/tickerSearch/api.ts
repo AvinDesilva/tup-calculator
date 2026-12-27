@@ -190,7 +190,8 @@ export function deriveShares(mktCap: number, price: number, fmpSharesOut: number
 // Exported (and pure) so it can be unit-tested directly rather than through a
 // re-implemented copy. Resolves an annualised forward yield via a 3-tier
 // waterfall, most-authoritative first:
-//   1. /dividends history — explicit per-payment amount × payout frequency.
+//   1. /dividends history — regular payments only, annualised. A company that
+//      has stopped paying gets 0, whatever the other tiers say.
 //   2. quote.dividendYield — only present on some FMP API shapes.
 //   3. profile.lastDividend — FMP stable's trailing annual dividend per share.
 // When the profile reports a dividend but none of the tiers can produce a yield
@@ -204,6 +205,8 @@ export interface DividendResolution {
   /** True when a dividend is known to exist but no yield could be computed. */
   unavailable: boolean;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const DIV_FREQ_MAP: Record<string, number> = {
   quarterly: 4, "semi-annual": 2, semiannual: 2, "bi-annual": 2, biannual: 2,
@@ -223,6 +226,24 @@ function inferDivFreq(records: FMPDividend[]): number {
   return 1;
 }
 
+const dividendAmount = (d: FMPDividend) => d.adjDividend || d.dividend || 0;
+
+/** Whether the next payment is overdue by more than half a period plus a month. */
+function hasStopped(lastDate: string | undefined, freq: number, now: Date): boolean {
+  const daysSince = (now.getTime() - new Date(lastDate ?? "").getTime()) / DAY_MS;
+  return daysSince > (365 / freq) * 1.5 + 30; // false for an unknown date
+}
+
+/** A year of dividends at the current rate, from regular payments, newest first. */
+function annualDividend(amounts: number[], freq: number): number {
+  // A jump to over 3× the last two payments may be an unlabelled special. A real raise repeats.
+  const oneOff = amounts[0] > 3 * Math.max(amounts[1], amounts[2] ?? 0);
+  const current = oneOff ? amounts.slice(1) : amounts;
+  // Half-yearly payments are often uneven, a small interim then a larger final
+  if (freq === 2 && current.length > 1) return current[0] + current[1];
+  return current[0] * freq;
+}
+
 /** Normalise a raw yield value: reject junk (<=0 or >25%), scale fractions to %. */
 function normDivYield(raw: number | null | undefined): number {
   if (!raw || raw <= 0 || raw > 25) return 0;
@@ -236,6 +257,7 @@ export function resolveDividendYield(args: {
   livePrice: number;
   epsScale: number;
   fxRate: number;
+  now?: Date;
   log?: (msg: string) => void;
 }): DividendResolution {
   const { divHistory, quote, profile, livePrice, epsScale, fxRate } = args;
@@ -245,28 +267,25 @@ export function resolveDividendYield(args: {
   let divNote       = "";
 
   // Tier 1: /dividends endpoint — authoritative (explicit amount + frequency).
-  // Require a recurring pattern (>=2 records) and filter special dividends.
   const divRecs: FMPDividend[] = Array.isArray(divHistory)
     ? divHistory
     : (divHistory?.historical ?? []);
-  if (divRecs.length >= 2 && livePrice > 0) {
-    const amounts = divRecs.map(d => d.adjDividend || d.dividend || 0).filter(a => a > 0);
-    if (amounts.length >= 2) {
-      const latest = amounts[0];
-      const sorted = [...amounts].sort((a, b) => a - b);
-      const mid    = Math.floor(sorted.length / 2);
-      const median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-      // Latest > 3× median ⇒ likely a special dividend; use the median instead.
-      const wasSpecial = latest > median * 3;
-      const adjDiv     = wasSpecial ? median : latest;
-      const freqStr    = (divRecs[0].frequency || "").toLowerCase().replace(/[^a-z-]/g, "");
-      const multiplier = DIV_FREQ_MAP[freqStr] || inferDivFreq(divRecs);
-      dividendYield    = (adjDiv * multiplier / livePrice) * 100;
-      divNote          = `adjDiv $${adjDiv.toFixed(4)} × ${multiplier} (${divRecs[0].frequency || `inferred×${multiplier}`}) ÷ $${livePrice.toFixed(2)}${wasSpecial ? " [special div filtered]" : ""}`;
+  const regular = divRecs.filter(d => dividendAmount(d) > 0 && !/special/i.test(d.frequency ?? ""));
+  if (regular.length > 0) {
+    const freq = DIV_FREQ_MAP[(regular[0].frequency || "").toLowerCase().replace(/[^a-z-]/g, "")]
+      || (regular.length > 1 ? inferDivFreq(regular) : 1);
+    if (hasStopped(regular[0].date, freq, args.now ?? new Date())) {
+      // The fallbacks below may still report the old rate, so stop here
+      log(`  … No dividend since ${regular[0].date} — treating it as stopped`);
+      return { dividendYield: 0, divNote: `No dividend since ${regular[0].date}`, unavailable: false };
+    }
+    // One payment alone may be a one-off
+    if (regular.length > 1 && livePrice > 0) {
+      const annual  = annualDividend(regular.map(dividendAmount), freq);
+      dividendYield = (annual / livePrice) * 100;
+      divNote       = `${annual.toFixed(4)} a year (${freq} payments) ÷ ${livePrice.toFixed(2)}`;
       log(`  ✓ Fwd div yield (dividends): ${dividendYield.toFixed(2)}%`);
     }
-  } else if (divRecs.length === 1 && livePrice > 0) {
-    log(`  … /dividends — only 1 record, skipping (may be special dividend)`);
   }
 
   // Tier 2: quote.dividendYield (present on some FMP shapes, not stable /quote).
@@ -315,8 +334,6 @@ function fetchIncome(t: string) {
 function fetchEstimates(t: string) {
   return fetchFMP<FMPEstimate[]>(`analyst-estimates?symbol=${t}&period=annual&limit=${ESTIMATE_LIMIT}`);
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Forecasts for years the company hasn't reported yet, soonest first. A year
