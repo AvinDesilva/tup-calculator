@@ -433,12 +433,14 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
         <section id="section-04" style={{ padding: "40px 0", borderBottom: `1px solid ${C.borderWeak}` }}>
           <SectionNum n="04" title="Dividend Yield" sub="Total Return Component" />
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 24px" }}>
-            For income-generating companies, the dividend yield represents a guaranteed annual return
-            to shareholders independent of share price appreciation. TUP adds it to the compounding
-            rate because it effectively accelerates EPS recovery from the investor's perspective.
+            TUP assumes you reinvest dividends. Each payment buys more shares, so your share of the
+            company&apos;s earnings grows by the dividend yield on top of EPS growth. A buyback does the
+            same thing through a smaller share count, and that is already in EPS growth, so adding the
+            yield treats companies that pay dividends and companies that buy back shares alike. If you
+            spend your dividends instead, payback takes longer than shown.
           </p>
           <FormulaBlock label="Formula">
-            Dividend Yield = Annual Dividends Per Share / Current Price × 100
+            Dividend Yield = A Year of Regular Dividends / Current Price × 100
           </FormulaBlock>
           <CalloutBlock label="Why Add It Post-Blend?">
             Averaging the yield in with the two growth rates would dilute the signal from historical
@@ -448,9 +450,11 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             reinvests dividends.
           </CalloutBlock>
           <CalloutBlock label="Auto-Populated">
-            When you fetch a ticker, the dividend yield is pulled automatically from the FMP
-            profile endpoint. For non-dividend payers it defaults to 0% and has no effect on the
-            calculation.
+            When you fetch a ticker, the yield comes from the company&apos;s recent payments at their
+            current rate. Special dividends are left out, a payment that jumps to more than three times
+            the last two counts once it has been repeated, and uneven half-yearly payments are added
+            together. If the next payment is long overdue, the dividend is treated as stopped and the
+            yield is 0%.
           </CalloutBlock>
         </section>
 
@@ -646,8 +650,8 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               ["Margin", "Op. Margin < 5%",     "1.2× (faster decay)", "#FF4D00"],
               ["Profit", "TTM EPS ≤ 0",         "1.25× (speculative)", "#FF4D00"],
               ["Profit", "TTM EPS > 0",         "1.0× (neutral)",      "#10d97e"],
-              ["Floor",  "Div Yield > 0",       "5% + ½ yield (cap 8%)", C.accentAlt],
-              ["Floor",  "Div Yield = 0",       "5% base floor",       "#888888"],
+              ["Floor",  "Div Yield > 5%",      "Yield, if above 5%", C.accentAlt],
+              ["Floor",  "Div Yield ≤ 5%",      "5% base floor",       "#888888"],
             ] as [string, string, string, string][]).map(([mod, condition, effect, color], i) => (
               <div key={i} style={{
                 display: "grid", gridTemplateColumns: "1fr 2fr 1fr", gap: "12px", alignItems: "baseline",
@@ -737,11 +741,12 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
               ["Margin modifier",           "30% margin → 0.8×",          false],
               ["Profitability modifier",    "EPS > 0 → 1.0×",             false],
               ["Adjusted VDR",              "max(2%, 2% × 0.8) = 2%",     false],
-              ["Dynamic Floor",             "5% + ½(3%) = 6.5%",          false],
+              ["Dynamic Floor",             "max(5%, 3% yield) = 5%",     false],
               ["Years 1–5 (hold)",          "12%",                         false],
               ["Year 6",                    "12% − 2% = 10%",             false],
               ["Year 7",                    "10% − 2% = 8%",              false],
-              ["Year 8+",                   "6.5% floor (dividend-lifted)", true],
+              ["Year 8",                    "8% − 2% = 6%",               false],
+              ["Year 9+",                   "5% floor",                    true],
             ].map(([label, val, highlight]) => (
               <div key={label as string} style={{
                 display: "flex", justifyContent: "space-between", alignItems: "baseline",

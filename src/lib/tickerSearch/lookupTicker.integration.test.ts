@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { lookupTicker } from "./api.ts";
 
 // End-to-end coverage for lookupTicker's data wiring — specifically that the
@@ -78,7 +78,8 @@ function installFetchMock(overrides: { dividends?: unknown } = {}) {
   return fetchMock;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime("2026-08-01"); });
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("lookupTicker — dividend yield end-to-end wiring", () => {
   it("WSM resolves to a nonzero forward yield (~1.37%), not 0%", async () => {
@@ -91,11 +92,10 @@ describe("lookupTicker — dividend yield end-to-end wiring", () => {
   it("the yield is sourced from the /dividends tier — proves the response reaches the resolver", async () => {
     installFetchMock();
     const data = await lookupTicker("WSM", () => {});
-    // divNote from Tier 1 begins with "adjDiv …"; a mis-wired Promise.all slot
+    // divNote from Tier 1 gives the yearly amount and payment count; a mis-wired Promise.all slot
     // (e.g. cash-flow objects landing where divHistory is expected) would fall
     // through to the profile note or "unavailable" instead.
-    expect(data.divNote).toMatch(/^adjDiv/);
-    expect(data.divNote).toContain("Quarterly");
+    expect(data.divNote).toContain("3.0400 a year (4 payments)");
   });
 
   it("still surfaces a nonzero yield via the profile fallback when /dividends is empty", async () => {
