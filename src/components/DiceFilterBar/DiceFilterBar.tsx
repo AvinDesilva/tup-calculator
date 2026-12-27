@@ -1,9 +1,20 @@
 import { useState, useEffect } from "react";
 import { C } from "../../lib/theme.ts";
-import { SectorDropdown } from "./SectorDropdown.tsx";
+import { GICS_SECTORS } from "../../lib/constants.ts";
+import { ETFS } from "../../lib/tickerSearch/etf.ts";
+import { FilterDropdown, type FilterOption } from "./FilterDropdown.tsx";
 import { DEFAULT_FILTERS, filtersEqual, isDefault, CAPS, EXCHANGES, TUP_RANGES } from "./DiceFilterBar.helpers.ts";
 import type { DiceFilterBarProps } from "./DiceFilterBar.types.ts";
 import type { MarketCapTier, ExchangeFilter, TupRangeFilter } from "../../lib/types.ts";
+
+const SECTOR_OPTIONS: FilterOption[] = [
+  { value: "", label: "All Sectors" },
+  ...GICS_SECTORS.map(s => ({ value: s, label: s })),
+];
+const ETF_OPTIONS: FilterOption[] = [
+  { value: "", label: "All Companies" },
+  ...ETFS.map(e => ({ value: e.ticker, label: e.ticker, hint: e.tracks })),
+];
 
 export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant = "compact" }: DiceFilterBarProps) {
   const [pending, setPending] = useState(activeFilters);
@@ -31,9 +42,6 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
   const labelSize = "clamp(9px, 2.5vw, 11px)";
   const btnFontSize = "clamp(10px, 2.5vw, 12.5px)";
   const btnPadding = "clamp(4px, 1vw, 6px) clamp(6px, 1.5vw, 11px)";
-  const etfInputSize = "clamp(10px, 2.5vw, 12.5px)";
-  const etfInputWidth = "clamp(50px, 10vw, 75px)";
-  const etfInputPadding = "4px 0";
   const applyFontSize = "clamp(10px, 2.5vw, 12.5px)";
   const applyPadding = "clamp(4px, 1vw, 6px) clamp(10px, 2.25vw, 15px)";
   const resetFontSize = "clamp(10px, 2.5vw, 12.5px)";
@@ -173,32 +181,14 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
   const sectorField = (
     <div>
       <div style={{ fontSize: labelSize, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: C.text3, marginBottom: "4px" }}>Sector</div>
-      <SectorDropdown value={pending.sector} onChange={v => setPending(p => ({ ...p, sector: v }))} />
+      <FilterDropdown name="sector" options={SECTOR_OPTIONS} value={pending.sector} onChange={v => setPending(p => ({ ...p, sector: v }))} />
     </div>
   );
 
   const etfField = (
     <div>
-      <div style={{ fontSize: labelSize, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: C.text3, marginBottom: "4px", textAlign: "right" }}>ETF</div>
-      <input
-        type="text"
-        placeholder="VTI"
-        aria-label="Filter by ETF ticker"
-        value={pending.indexEtf}
-        onChange={e => setPending(p => ({ ...p, indexEtf: e.target.value.toUpperCase() }))}
-        style={{
-          background: "transparent",
-          border: "none",
-          borderBottom: `1px solid rgba(255,255,255,0.1)`,
-          color: pending.indexEtf ? "#C4A06E" : C.text1,
-          fontFamily: C.mono,
-          fontSize: etfInputSize,
-          padding: etfInputPadding,
-          width: etfInputWidth,
-          textTransform: "uppercase",
-          letterSpacing: "0.08em",
-        }}
-      />
+      <div style={{ fontSize: labelSize, fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: C.text3, marginBottom: "4px" }}>ETF</div>
+      <FilterDropdown name="ETF" options={ETF_OPTIONS} value={pending.indexEtf} onChange={v => setPending(p => ({ ...p, indexEtf: v }))} minWidth={280} />
     </div>
   );
 
