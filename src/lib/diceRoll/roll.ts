@@ -31,6 +31,8 @@ export interface RollOptions<T> {
   load: (ticker: string) => Promise<{ payback: number | null; data: T }>;
   /** Returns the server's retry-after when `err` is a rate limit, undefined otherwise. */
   rateLimitOf: (err: unknown) => { retryAfter: number | null } | undefined;
+  /** True when the error is about this one stock (unknown, not covered) rather than the data provider. */
+  isStockError: (err: unknown) => boolean;
   isCancelled: () => boolean;
   onProgress?: (stats: RollStats) => void;
   maxChecks: number;
@@ -78,35 +80,50 @@ export async function rollForStock<T>(o: RollOptions<T>): Promise<RollOutcome<T>
   const stats = () => rollStats(pool, ranges, memory);
   const order = shuffle(pool, o.random);
   const isOpenMatch = (t: string) => !memory.isSeen(t) && matchesTupRange(memory.payback(t), ranges);
-  let failures = 0, successes = 0;
+  let answered = 0;               // requests the data provider responded to
+  const unanswered: string[] = []; // stocks that hit a timeout, network or server error
+  const isOutage = (min = o.batchSize) => answered === 0 && unanswered.length >= min;
+
+  const recordError = (ticker: string, err: unknown) => {
+    if (o.isStockError(err)) { answered++; memory.recordFailure(ticker); }
+    else unanswered.push(ticker);
+  };
+  // An outage says nothing about the stocks that were being checked, so it
+  // must not count against them.
+  const finish = (outcome: RollOutcome<T>): RollOutcome<T> => {
+    if (!isOutage()) unanswered.forEach(t => memory.recordFailure(t));
+    return { ...outcome, stats: stats() };
+  };
 
   if (pool.length === 0) return { kind: "empty", stats: stats() };
 
   // Load candidates in turn; the first one still in range wins.
-  const land = async (tickers: string[]): Promise<RollOutcome<T> | null> => {
+  const land = async (tickers: string[], delay?: () => number): Promise<RollOutcome<T> | null> => {
     for (const ticker of tickers) {
+      if (unanswered.length >= o.batchSize) return null; // each one can take a full timeout
+      if (delay) await waitUnlessCancelled(delay(), o.isCancelled);
       if (o.isCancelled()) return { kind: "cancelled", stats: stats() };
       try {
         const { payback, data } = await o.load(ticker);
         if (o.isCancelled()) return { kind: "cancelled", stats: stats() };
-        successes++;
+        answered++;
         memory.recordPayback(ticker, payback);
         if (payback != null && matchesTupRange(payback, ranges)) {
           memory.markSeen(ticker, payback);
-          return { kind: "match", ticker, payback, data, stats: stats() };
+          return finish({ kind: "match", ticker, payback, data, stats: stats() });
         }
       } catch (err) {
         const limited = o.rateLimitOf(err);
-        if (limited) return { kind: "rate-limited", retryAfter: limited.retryAfter, stats: stats() };
-        failures++;
-        memory.recordFailure(ticker);
+        if (limited) return finish({ kind: "rate-limited", retryAfter: limited.retryAfter, stats: stats() });
+        recordError(ticker, err);
       }
     }
     return null;
   };
 
-  const instant = await land(order.filter(isOpenMatch));
+  const instant = await land(order.filter(isOpenMatch), o.batchDelay);
   if (instant) return instant;
+  if (isOutage()) return finish({ kind: "api-error", stats: stats() });
 
   const unchecked = order.filter(t => !memory.isSeen(t) && memory.payback(t) === undefined);
   const budget = Math.min(o.maxChecks, unchecked.length);
@@ -121,24 +138,26 @@ export async function rollForStock<T>(o: RollOptions<T>): Promise<RollOutcome<T>
     let limited: { retryAfter: number | null } | undefined;
     results.forEach((r, i) => {
       if (r.status === "fulfilled") {
-        successes++;
+        answered++;
         memory.recordPayback(batch[i], r.value);
         return;
       }
       const hit = o.rateLimitOf(r.reason);
       if (hit) limited = { retryAfter: Math.max(hit.retryAfter ?? 0, limited?.retryAfter ?? 0) || null };
-      else { failures++; memory.recordFailure(batch[i]); }
+      else recordError(batch[i], r.reason);
     });
     o.onProgress?.(stats());
 
     const landed = await land(batch.filter(isOpenMatch));
     if (landed) return landed;
-    if (limited) return { kind: "rate-limited", retryAfter: limited.retryAfter, stats: stats() };
+    if (limited) return finish({ kind: "rate-limited", retryAfter: limited.retryAfter, stats: stats() });
     // Nothing but errors for two whole batches: the data provider is down.
-    if (successes === 0 && failures >= o.batchSize * 2) break;
+    if (isOutage(o.batchSize * 2)) break;
   }
 
-  if (successes === 0 && failures > 0) return { kind: "api-error", stats: stats() };
-  const final = stats();
-  return { kind: final.checked < final.poolSize ? "paused" : "exhausted", stats: final };
+  if (isOutage()) return finish({ kind: "api-error", stats: stats() });
+  const final = finish({ kind: "exhausted", stats: stats() });
+  // A known match that failed to load gets another try before giving up
+  const moreToTry = final.stats.checked < final.stats.poolSize || pool.some(isOpenMatch);
+  return moreToTry ? { kind: "paused", stats: final.stats } : final;
 }

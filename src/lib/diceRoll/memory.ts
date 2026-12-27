@@ -37,9 +37,8 @@ export class DiceMemory {
 
   /** undefined = never screened; null = screened, but has no valid payback. */
   payback(ticker: string): number | null | undefined {
-    const entry = this.known.get(ticker);
-    if (entry) return entry.pb;
-    return (this.failures.get(ticker) ?? 0) >= MAX_FAILURES ? null : undefined;
+    if ((this.failures.get(ticker) ?? 0) >= MAX_FAILURES) return null;
+    return this.known.get(ticker)?.pb;
   }
 
   /** A stock whose data keeps failing to load is given up on until the next visit. */

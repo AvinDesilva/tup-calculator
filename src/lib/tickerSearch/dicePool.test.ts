@@ -57,6 +57,13 @@ describe("lookupTickerForScreen", () => {
     expect(await lookupTickerForScreen("TURN")).not.toBeNull();
   });
 
+  it("fails, rather than reporting no earnings, when estimates hit a server error", async () => {
+    const ok = route(-1e8, 4);
+    vi.stubGlobal("fetch", vi.fn(async (u: string) => u.includes("/analyst-estimates") ? { ...res([]), ok: false, status: 502 } : res(ok(u))));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(lookupTickerForScreen("TURN")).rejects.toThrow("502");
+  });
+
   it("yields the same calculator inputs as the full lookup, with fewer requests", async () => {
     const mock = stub(route(5e8, 5.5));
     const screened = await lookupTickerForScreen("GOOD");
