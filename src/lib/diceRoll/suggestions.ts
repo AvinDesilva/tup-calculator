@@ -22,7 +22,8 @@ function neighbours<T>(order: T[], selected: T[]): T[] {
 /**
  * Ways to loosen the filters the user actually set, one filter at a time and
  * only when it really adds companies. TUP ranges come first because their
- * matches have been found already.
+ * matches have been found already. ≤7 is never suggested: growth that fast
+ * rarely lasts, so those companies are seldom strong ones.
  */
 export async function suggestBroaderFilters(
   filters: RollFilters,
@@ -35,6 +36,7 @@ export async function suggestBroaderFilters(
 
   const current = openMatches(filters.tupRange);
   const byRange: RollSuggestion[] = neighbours(TUP_RANGE_ORDER, filters.tupRange)
+    .filter(range => range !== "≤7")
     .map(range => {
       const next = { ...filters, tupRange: [...filters.tupRange, range] };
       return { range, next, gain: openMatches(next.tupRange) - current };
