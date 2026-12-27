@@ -144,9 +144,11 @@ Adjusted Price = (Market Cap + Total Debt − Cash) / Shares Outstanding
 - **Market Cap** — Current share price × total shares outstanding
 - **Total Debt** — All short-term and long-term borrowings on the balance sheet
 - **Cash** — Cash and cash equivalents (liquid assets immediately available)
-- **Shares** — Diluted shares outstanding
+- **Shares** — Current shares outstanding, from market cap ÷ share price
 
 **Why not just use the stock price?** Two companies trading at $100/share may have very different enterprise values. A company with $50B in debt is far more expensive to "own" than one with $50B in cash — even if their market caps are identical. The adjusted price captures this difference.
+
+**Banks and other financial companies:** For companies in the Financial Services sector, debt and cash are left out, so the adjusted price equals the share price. Their balance sheets hold customers' money and funding for loans, not spare cash or ordinary debt.
 
 ---
 
@@ -195,7 +197,7 @@ The consensus view of professional researchers covering the stock — typically 
 Analyst Growth = (EPS_T+1 − EPS_T) / EPS_T
 ```
 
-Where EPS_T is the current fiscal year estimate and EPS_T+1 is the next fiscal year estimate. Both come from the same analyst data source, ensuring a consistent accounting basis.
+Where EPS_T is the current fiscal year estimate and EPS_T+1 is the next fiscal year estimate. Both come from the same analyst data source, ensuring a consistent accounting basis. A year counts as current until the company has reported it. When a loss is expected, growth is held between −100% and +100%.
 
 **Revenue Fallback:** If analyst EPS estimates are unavailable, TUP falls back to analyst revenue estimates using the same CAGR formula. If no estimates are available at all, the analyst growth defaults to 80% of the historical CAGR.
 
@@ -338,7 +340,9 @@ The base VDR is adjusted by additional signals that capture the quality and sust
 
 3. **Margin & Profitability Modifiers** — All modifiers default to neutral (1.0×) when data is unavailable. This ensures the VDR gracefully degrades to the base single-factor model rather than producing distorted results for companies with missing data.
 
-4. **Consistency Check** — If historical growth is 50% but analysts expect 5%, the business model may be broken or the industry is maturing rapidly. In these cases, lean more heavily on the lower number.
+4. **Shrinking Earnings** — When the growth rate is negative, earnings shrink by that rate every year and payback is still calculated. If they never add up to the price within 30 years, payback shows as 30+.
+
+5. **Consistency Check** — If historical growth is 50% but analysts expect 5%, the business model may be broken or the industry is maturing rapidly. In these cases, lean more heavily on the lower number.
 
 ---
 

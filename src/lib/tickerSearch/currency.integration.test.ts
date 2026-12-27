@@ -58,10 +58,10 @@ describe("lookupTicker currency handling", () => {
     expect(d.sma200).toBeCloseTo(32);
     expect(d.priceHistory[0].close).toBeCloseTo(38);
     expect(d.debt).toBeCloseTo(60e9, -3);
-    expect(d.ttmEPS).toBeCloseTo((17.84e9 * 0.75) / 5.891e9, 4);
+    expect(d.ttmEPS).toBeCloseTo((17.84e9 * 0.75) / (215.0e9 / 38.36), 4);
     expect(d.forwardEPS).toBeCloseTo(3);
-    // £215.0B + £60B − £30B over 5.891B shares: close to the £38.36 price, not to 3,836
-    expect(adjPrice(d)).toBeCloseTo(41.59, 2);
+    // £215.0B + £60B − £30B over 5.605B shares: close to the £38.36 price, not to 3,836
+    expect(adjPrice(d)).toBeCloseTo(43.71, 2);
     // Dividend and price are both in pence, so the yield needs no conversion
     expect(d.dividendYield).toBeCloseTo((116.04 / 3836) * 100, 1);
     expect(d.isConverted).toBe(true);

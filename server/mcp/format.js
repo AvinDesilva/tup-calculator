@@ -4,32 +4,34 @@
  * Shared formatting for TUP analysis results.
  */
 
+const { VERDICT, currencySymbol, compactAmount } = require("./engine.cjs");
+
 function fmt(n, dec = 2) {
   return n != null ? Number(n).toFixed(dec) : "N/A";
-}
-
-function fmtB(n) {
-  if (n == null) return "N/A";
-  if (Math.abs(n) >= 1e12) return `$${(n / 1e12).toFixed(2)}T`;
-  if (Math.abs(n) >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
-  if (Math.abs(n) >= 1e6) return `$${(n / 1e6).toFixed(2)}M`;
-  return `$${n.toFixed(2)}`;
 }
 
 /**
  * Format a TUP result into a readable markdown report.
  * @param {object} data - Company/financial data (ticker, companyName, sector, etc.)
- * @param {object} result - Output from calcTUP (verdict, paybackYears, rows, etc.)
+ * @param {object} result - Output from calcTUP (verdict, payback, rows, etc.)
  * @returns {string} Formatted markdown string
  */
 function formatTUPResult(data, result) {
+  const money = (n, dec = 2) => n != null && Number.isFinite(n) ? `${currencySymbol(data.currency || "USD")}${fmt(n, dec)}` : "N/A";
+  const total = (n) => n != null ? `${currencySymbol(data.currency || "USD")}${compactAmount(n)}` : "N/A";
+  const verdict = result.paybackNote ? "Not Rated"
+    : VERDICT[result.verdict].label + (result.verdict === "spec_buy" ? " (Falling Knife)" : "");
+  const payback = result.paybackNote ? "N/A" : `${result.payback ?? "30+"} years`;
+
   const lines = [
     `# TUP Analysis: ${data.companyName} (${data.ticker})`,
     ``,
-    `## Verdict: ${result.verdictLabel}`,
-    `**Payback Period: ${result.paybackYears != null ? result.paybackYears + " years" : "N/A"}**`,
+    `## Verdict: ${verdict}`,
+    `**Payback Period: ${payback}**`,
     result.paybackNote ? `Note: ${result.paybackNote}` : null,
-    result.fallingKnife ? `Warning: Falling Knife — Price ($${fmt(data.currentPrice)}) is below the 200-day SMA ($${fmt(data.sma200)}). Momentum is negative.` : null,
+    result.fallingKnife ? `Warning: Falling Knife — Price (${money(data.currentPrice)}) is below the 200-day SMA (${money(data.sma200)}). Momentum is negative.` : null,
+    data.currencyNote ? `Note: ${data.currencyNote}` : null,
+    data.currencyMismatchWarning ? `Warning: ${data.currencyMismatchWarning}` : null,
     ``,
     `## Company Overview`,
     `- Sector: ${data.sector || "Unknown"}`,
@@ -38,35 +40,35 @@ function formatTUPResult(data, result) {
     data.lifecycleStage ? `- Lifecycle Stage: ${data.lifecycleStage.replace(/_/g, " ")}` : null,
     ``,
     `## Key Financials`,
-    `- Market Cap: ${fmtB(data.marketCap)}`,
-    `- Current Price: $${fmt(data.currentPrice)}`,
-    `- Adjusted Price (EV/share): $${fmt(result.adjPrice)}`,
-    `- TTM EPS: $${fmt(data.ttmEPS, 4)}`,
-    `- Forward EPS (consensus): $${fmt(data.forwardEPS, 4)}`,
-    `- Blended EPS Base: $${fmt(result.epsBase, 4)}`,
-    `- Debt: ${fmtB(data.debt)}`,
-    `- Cash: ${fmtB(data.cash)}`,
+    `- Market Cap: ${total(data.marketCap)}`,
+    `- Current Price: ${money(data.currentPrice)}`,
+    `- Adjusted Price (${data.isFinancial ? "same as market price: debt and cash are left out for financial companies" : "EV/share"}): ${money(result.adjPrice)}`,
+    `- TTM EPS: ${money(data.ttmEPS, 4)}`,
+    `- Forward EPS (consensus): ${money(data.forwardEPS, 4)}`,
+    `- Blended EPS Base: ${money(result.epsBase, 4)}`,
+    `- Debt: ${total(data.debt)}`,
+    `- Cash: ${total(data.cash)}`,
     `- Dividend Yield: ${fmt(data.dividendYield)}%`,
     data.operatingMargin != null ? `- Operating Margin: ${fmt(data.operatingMargin)}%` : null,
     ``,
     `## Growth Assumptions`,
-    `- Historical EPS Growth (CAGR): ${fmt(data.historicalGrowth)}%`,
+    `- Historical EPS Growth (CAGR): ${fmt(data.historicalGrowth5yr ?? data.historicalGrowth)}%`,
     `- Forward Growth Y1: ${fmt(data.fwdGrowthY1)}%`,
     data.fwdGrowthY2 != null ? `- Forward Growth Y2: ${fmt(data.fwdGrowthY2)}%` : null,
-    `- Blended Growth Rate (used in calc): ${fmt(result.blendedGrowthRate)}%`,
-    `- Decay Model: Variable Decay Rate (VDR) — growth fades toward a floor over time`,
+    `- Blended Growth Rate (used in calc): ${fmt(result.gr * 100)}%`,
+    `- Decay Model: Fixed Friction. After a hold period set by the lifecycle stage, growth fades 5 points a year to 3% plus the dividend yield`,
     ``,
     `## Payback Schedule (first 15 years)`,
     `| Year | Growth Rate | Annual EPS | Cumulative | Remaining |`,
     `|------|-------------|------------|------------|-----------|`,
     ...result.rows.slice(0, 15).map(r =>
-      `| ${r.year} | ${r.growthRate.toFixed(1)}% | $${r.annual.toFixed(2)} | $${r.cum.toFixed(2)} | $${r.remaining.toFixed(2)} |`
+      `| ${r.year} | ${r.growthRate.toFixed(1)}% | ${money(r.annual)} | ${money(r.cum)} | ${money(r.remaining)} |`
     ),
     ``,
     `## How to Interpret`,
     `- The TUP method calculates how many years of compounded EPS growth it takes to "pay back" the enterprise-value-adjusted share price.`,
     `- A shorter payback period means you're getting more earnings power per dollar invested.`,
-    `- The growth rate decays over time using the VDR model, reflecting the reality that high growth eventually moderates.`,
+    `- The growth rate decays over time, reflecting the reality that high growth eventually moderates.`,
     `- Falling knife detection flags stocks where the price is below the 200-day moving average, suggesting negative momentum even if the math looks good.`,
     ``,
     `*Analysis powered by tupcalculator.org.*`,
@@ -75,4 +77,4 @@ function formatTUPResult(data, result) {
   return lines.join("\n");
 }
 
-module.exports = { formatTUPResult, fmt, fmtB };
+module.exports = { formatTUPResult };

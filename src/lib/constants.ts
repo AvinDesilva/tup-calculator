@@ -8,6 +8,10 @@ export const SAFETY_CAP     = 30;
 export const STD_THRESHOLD  = 10;
 export const PP_THRESHOLD   = 8;
 
+/** Highest payback for a verdict, as a share of the threshold. */
+export const DEEP_DISCOUNT_FACTOR = 0.7;
+export const FAIR_PRICE_FACTOR    = 0.9;
+
 // ─── Verdict metadata ─────────────────────────────────────────────────────────
 export const VERDICT: Record<VerdictKey, { label: string; color: string; icon: string }> = {
   strong_buy: { label: "Deeply Discounted",    color: "#10d97e", icon: "▲▲" },
@@ -16,42 +20,6 @@ export const VERDICT: Record<VerdictKey, { label: string; color: string; icon: s
   stretched:  { label: "Fully Priced",          color: "#e85a3a", icon: "▽"  },
   spec_buy:   { label: "Discounted",            color: "#f5a020", icon: "→"  },
   avoid:      { label: "Priced for Perfection", color: "#FF4D00", icon: "▼"  },
-};
-
-// ─── ADR ratio table ──────────────────────────────────────────────────────────
-export const ADR_RATIO_TABLE: Record<string, number> = {
-  // ── Existing (verified) ──
-  NVO:  6,       // Novo Nordisk — Denmark (DKK)
-  ASML: 1,       // ASML Holdings — Netherlands (EUR)
-  TSM:  5,       // TSMC — Taiwan (TWD)
-  // ── Asia-Pacific ──
-  TM:   10,      // Toyota Motor — Japan (JPY)
-  SONY: 1,       // Sony Group — Japan (JPY)
-  BABA: 8,       // Alibaba Group — China (CNH)
-  INFY: 1,       // Infosys — India (INR)
-  KB:   1,       // KB Financial Group — S. Korea (KRW)
-  BHP:  2,       // BHP Group — Australia (AUD)
-  // ── Europe ──
-  SAP:  1,       // SAP SE — Germany (EUR)
-  UL:   1,       // Unilever — UK (EUR reporting)
-  DEO:  1,       // Diageo — UK (GBP)
-  NVS:  1,       // Novartis — Switzerland (CHF)
-  // ── Latin America ──
-  AMX:  20,      // América Móvil — Mexico (MXN)
-};
-
-// ─── ADR analyst EPS scaling override ───────────────────────────────────────
-// For most ADRs, the EPS scale equals ADR_RATIO_TABLE (ordinary shares per ADR).
-// Some ADRs have a mismatch: the ratio > 1 is needed to force mktCap/price
-// share derivation, but the actual ordinary-shares-per-ADR for EPS scaling differs.
-// Entries here override ADR_RATIO_TABLE for analyst estimate scaling only.
-export const ADR_EPS_RATIO: Record<string, number> = {
-  NVO:  1,  // 1 ADR = 1 B-share — ratio 6 in ADR_RATIO_TABLE forces mktCap/price shares, but EPS scale is 1
-  TSM:  1,  // FMP normalizes TSM shares to ADR-equivalent units (÷5); epsAvg is already per-ADR-unit in TWD
-  BABA: 1,  // FMP normalizes BABA shares to ADR-equivalent units (~2.35B); epsAvg is already per-ADR-unit in CNH
-  TM:   1,  // FMP normalizes TM shares to ADR-equivalent units (~1.311B = 13.1B ordinary ÷ 10); epsAvg already per-ADR-unit in JPY
-  BHP:  1,  // FMP normalizes BHP shares to ADR-equivalent units (~2.536B = 5.07B ordinary ÷ 2); epsAvg already per-ADR-unit in AUD
-  AMX:  1,  // FMP normalizes AMX shares to ADR-equivalent units (~3.02B = 60B ordinary ÷ 20); epsAvg already per-ADR-unit in MXN
 };
 
 // ─── ADR underlying financials currency ─────────────────────────────────────

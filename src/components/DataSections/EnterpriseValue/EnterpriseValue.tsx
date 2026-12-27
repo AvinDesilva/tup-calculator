@@ -1,5 +1,6 @@
 import { useMoney } from "../../../contexts/CurrencyContext.ts";
 import { C } from "../../../lib/theme.ts";
+import { netDebtPerShare } from "../../../lib/verdictCard/calcTUP.ts";
 import { SectionLabel, DataRow, DerivedStat } from "../../primitives";
 import type { EnterpriseValueProps } from "./EnterpriseValue.types.ts";
 
@@ -21,10 +22,15 @@ export function EnterpriseValue({ inp, company, currencyNote, currencyMismatchWa
       {company && currencyNote && (
         <p style={{ fontSize: "11px", color: C.text2, lineHeight: 1.6, margin: "8px 0 0" }}>{currencyNote}</p>
       )}
+      {company && inp.isFinancial && (
+        <p style={{ fontSize: "11px", color: C.text2, lineHeight: 1.6, margin: "8px 0 0" }}>
+          Debt and cash are left out for financial companies, because they are mostly customer money and funding for loans.
+        </p>
+      )}
       {company && (
         <DerivedStat
-          label="Adj. Price = (MktCap + Debt − Cash) ÷ Shares"
-          value={money((inp.marketCap + inp.debt - inp.cash) / inp.shares)}
+          label={inp.isFinancial ? "Adj. Price = MktCap ÷ Shares" : "Adj. Price = (MktCap + Debt − Cash) ÷ Shares"}
+          value={money(inp.marketCap / inp.shares + netDebtPerShare(inp))}
         />
       )}
     </div>

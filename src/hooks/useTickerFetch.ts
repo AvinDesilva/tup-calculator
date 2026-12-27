@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
+import { toInputState } from "../lib/verdictCard/toInputState.ts";
 import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
   BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
@@ -30,20 +31,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
       err => { clearTimeout(timer); reject(err); },
     );
   });
-}
-
-function toInputState(data: TickerData): InputState {
-  return {
-    marketCap: data.marketCap, debt: data.debt, cash: data.cash, shares: data.shares,
-    ttmEPS: data.ttmEPS, forwardEPS: data.forwardEPS,
-    historicalGrowth: data.historicalGrowth5yr, analystGrowth: data.analystGrowth,
-    fwdGrowthY1: data.fwdGrowthY1, fwdGrowthY2: data.fwdGrowthY2, fwdCAGR: data.fwdCAGR,
-    revenuePerShare: data.revenuePerShare, targetMargin: data.targetMargin,
-    inceptionGrowth: data.inceptionGrowth, breakEvenYear: data.breakEvenYear,
-    currentPrice: data.currentPrice, sma200: data.sma200,
-    dividendYield: data.dividendYield || 0, operatingMargin: data.operatingMargin ?? null,
-    lifecycleStage: data.lifecycleStage, growthOverrides: {}, decayMode: "ff",
-  };
 }
 
 function paybackOf(data: TickerData): number | null {
@@ -97,9 +84,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     currentPrice: 0, sma200: 0, dividendYield: 0, operatingMargin: null, lifecycleStage: null, growthOverrides: {}, decayMode: "ff",
   });
 
-  // Target prices & growth
-  const [strongBuyPrice, setStrongBuyPrice] = useState<number | null>(null);
-  const [buyPrice, setBuyPrice] = useState<number | null>(null);
+  // Growth
   const [growthPeriod, setGrowthPeriod] = useState<"5yr" | "10yr">("5yr");
   const [growthValues, setGrowthValues] = useState<{ g5: number; g10: number }>({ g5: 10, g10: 10 });
   const [growthYears, setGrowthYears] = useState<{ short: number; long: number }>({ short: 5, long: 10 });
@@ -111,7 +96,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     base: { y1: 0, y2: null, cagr: null },
     bull: { y1: 0, y2: null, cagr: null },
   });
-  const hasScenarioData = scenarioValues.bear.y1 !== 0 || scenarioValues.bull.y1 !== 0;
+  const hasScenarioData = scenarioValues.bear.y1 !== scenarioValues.base.y1 || scenarioValues.bull.y1 !== scenarioValues.base.y1;
 
   // URL overrides (consumed once on first fetch after mount)
   const urlOverridesRef = useRef<{ hg: number | null; gp: "10yr" | null } | null>(null);
@@ -139,7 +124,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
   };
 
   const clearResults = () => {
-    setError(""); setRetryAfter(null); setFetchLog([]); setIsConverted(false); setCurrencyNote(""); setCurrencyMismatchWarning(""); setValuation({ insiderTrading: null, insiderTradingLoading: false, insiderTradingFetchedAt: 0 }); setScorecard({ cashFlows: [], incomeHistory: [], balanceSheetHistory: [], epsGrowthHistory: [], description: "" }); setStrongBuyPrice(null); setBuyPrice(null); setGuruData(null); setHasSearched(true);
+    setError(""); setRetryAfter(null); setFetchLog([]); setIsConverted(false); setCurrencyNote(""); setCurrencyMismatchWarning(""); setValuation({ insiderTrading: null, insiderTradingLoading: false, insiderTradingFetchedAt: 0 }); setScorecard({ cashFlows: [], incomeHistory: [], balanceSheetHistory: [], epsGrowthHistory: [], description: "" }); setGuruData(null); setHasSearched(true);
     window.scrollTo(0, 0);
   };
 
@@ -168,9 +153,9 @@ export function useTickerFetch(): UseTickerFetchReturn {
     setGrowthYears({ short: data.epsYearsShort, long: data.epsYearsLong });
     setGrowthScenario("base");
     setScenarioValues({
-      bear: { y1: data.fwdGrowthY1Bear ?? 0, y2: data.fwdGrowthY2Bear, cagr: data.fwdCAGRBear },
+      bear: { y1: data.fwdGrowthY1Bear ?? data.fwdGrowthY1, y2: data.fwdGrowthY2Bear, cagr: data.fwdCAGRBear },
       base: { y1: data.fwdGrowthY1, y2: data.fwdGrowthY2, cagr: data.fwdCAGR },
-      bull: { y1: data.fwdGrowthY1Bull ?? 0, y2: data.fwdGrowthY2Bull, cagr: data.fwdCAGRBull },
+      bull: { y1: data.fwdGrowthY1Bull ?? data.fwdGrowthY1, y2: data.fwdGrowthY2Bull, cagr: data.fwdCAGRBull },
     });
     let finalGrowthPeriod: "5yr" | "10yr" = "5yr";
     const origInp = toInputState(data);
@@ -187,16 +172,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     setGrowthPeriod(finalGrowthPeriod);
     setInp(finalInp);
 
-    // Compute target prices from calcTUP rows (consistent with VDR + Y1/Y2 growth)
-    const origResult = calcTUP(origInp, "standard");
-    if (origResult && origResult.epsBase > 0 && origResult.gr > 0 && origResult.rows.length >= 10) {
-      const netDebt = (data.debt - data.cash) / data.shares;
-      const sb = origResult.rows[6].cum - netDebt;
-      const bp = origResult.rows[9].cum - netDebt;
-      setStrongBuyPrice(sb > 0 ? sb : null);
-      setBuyPrice(bp > 0 ? bp : null);
-    }
-    return origResult?.payback ?? null;
+    return paybackOf(data);
   };
 
   const doFetch = async (tickerOverride?: string): Promise<number | null> => {
@@ -352,14 +328,6 @@ export function useTickerFetch(): UseTickerFetchReturn {
         bull: dev.DEV_SCENARIO_VALUES.bull,
       });
       setHasSearched(true);
-      const origResult = calcTUP(dev.DEV_INP, "standard");
-      if (origResult && origResult.epsBase > 0 && origResult.gr > 0 && origResult.rows.length >= 10) {
-        const netDebt = (dev.DEV_INP.debt - dev.DEV_INP.cash) / dev.DEV_INP.shares;
-        const sb = origResult.rows[6].cum - netDebt;
-        const bp = origResult.rows[9].cum - netDebt;
-        setStrongBuyPrice(sb > 0 ? sb : null);
-        setBuyPrice(bp > 0 ? bp : null);
-      }
       // Build dev guru data from mock TickerData
       setGuruData(computeGuruData({
         ...dev.DEV_INP,
@@ -432,7 +400,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
     // Fetched data
     company, meta, currency, fxRates, isConverted, currencyNote, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
-    strongBuyPrice, buyPrice, guruData,
+    guruData,
 
     // Shared mutable state
     inp, setInp,

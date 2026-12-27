@@ -45,7 +45,7 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
   const arrowUp = arrowTick % 2 === 0;
 
   if (!result) return null;
-  const v   = VERDICT[result.verdict];
+  const v   = result.paybackNote ? { label: "Not Rated", color: "#888888", icon: "—" } : VERDICT[result.verdict];
   const paybackPct = Math.min(100, ((result.payback || 30) / 30) * 100);
 
   const labelStyle = {
@@ -202,7 +202,7 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
                 value={editGrowthVal}
                 onChange={e => {
                   const s = e.target.value;
-                  if (s === "" || /^\d*\.?\d*$/.test(s)) setEditGrowthVal(s);
+                  if (s === "" || /^-?\d*\.?\d*$/.test(s)) setEditGrowthVal(s);
                 }}
                 onBlur={() => {
                   const v = parseFloat(editGrowthVal);
@@ -269,7 +269,6 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               <button
                 {...holdDown}
                 aria-label="Decrease growth rate"
-                onClick={e => e.preventDefault()}
                 style={{
                   ...stepBtnBase,
                   background: "rgba(255,77,0,0.10)",
@@ -282,7 +281,6 @@ function VerdictCardImpl({ result, noiseFilter, onGrowthStep, onGrowthSet, curre
               <button
                 {...holdUp}
                 aria-label="Increase growth rate"
-                onClick={e => e.preventDefault()}
                 style={{
                   ...stepBtnBase,
                   background: "rgba(16,217,126,0.10)",
