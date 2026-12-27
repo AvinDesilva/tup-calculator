@@ -8,7 +8,7 @@
 // + 8 endpoints                  (lookupTicker for the winner)
 //
 // A roll stops at the first match, so the full budget is only spent when the
-// filters are narrow: about 20×6 + 11 = 131 requests. Results are remembered,
+// filters are narrow: about 15×6 + 11 = 101 requests. Results are remembered,
 // so no stock is paid for twice in a day.
 //
 // Rate-limit budget:
@@ -16,9 +16,15 @@
 //   - nginx: sustained 10 r/s, burst 100, and 20 concurrent requests per IP
 //     (server/nginx-rate-limits.conf). BATCH_SIZE × 5 must stay under 20.
 //   - FMP plan ceiling: 750 req/min
+//
+// PACE_* keep any 60 seconds of rolling within the tightest of these:
+// 80 + 60×3.5 = 290 requests. Once the burst is spent, batches wait for budget.
 
 export const BATCH_SIZE         = 3;
-export const MAX_CHECKS         = 20;
+export const MAX_CHECKS         = 15;
+export const PACE_BURST         = 80;
+export const PACE_PER_SECOND    = 3.5;
+export const BATCH_REQUESTS     = 26;   // one full batch plus loading its winner
 export const BATCH_DELAY_MS     = 200;
 export const SCREEN_TIMEOUT_MS  = 10000;
 export const FULL_TIMEOUT_MS    = 12000;

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { matchesTupRange } from "./ranges.ts";
+import { RequestPacer } from "./pacer.ts";
 import { DiceMemory } from "./memory.ts";
 import { rollForStock, type RollOptions } from "./roll.ts";
 import { suggestBroaderFilters } from "./suggestions.ts";
@@ -16,7 +17,7 @@ function setup(paybacks: Record<string, number | null>, overrides: Partial<RollO
     load: async t => ({ payback: paybacks[t], data: `data:${t}` }),
     rateLimitOf: e => e instanceof RateLimit ? { retryAfter: 7 } : undefined,
     isCancelled: () => false,
-    maxChecks: 20, batchSize: 3, batchDelayMs: 0,
+    maxChecks: 20, batchSize: 3, batchDelay: () => 0,
     ...overrides,
   };
   return { screen, memory, options, roll: () => rollForStock(options) };
@@ -88,6 +89,16 @@ describe("rollForStock", () => {
     const { roll, memory } = setup(market(30, [0, 1, 2]), { isCancelled: () => cancelled, screen: async () => { cancelled = true; return 11; } });
     expect((await roll()).kind).toBe("cancelled");
     expect(memory.recentSeen(5)).toEqual([]);
+  });
+});
+
+describe("RequestPacer", () => {
+  it("allows a burst, then spreads requests so a minute stays within budget", () => {
+    const pacer = new RequestPacer(80, 3.5, 0);
+    expect(pacer.waitFor(26, 0)).toBe(0);
+    pacer.spend(80, 0);
+    expect(pacer.waitFor(26, 0)).toBe(7429);
+    expect(pacer.waitFor(26, 7429)).toBe(0);
   });
 });
 

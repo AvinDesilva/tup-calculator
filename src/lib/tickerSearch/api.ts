@@ -1,4 +1,6 @@
 import { ADR_RATIO_TABLE, ADR_EPS_RATIO, ADR_FINANCIALS_CCY, COUNTRY_CCY, EXCHANGE_CCY, FALLBACK_FX, MKTCAP_RANGES } from "../constants.ts";
+import { PACE_BURST, PACE_PER_SECOND } from "../../hooks/diceRoll.constants.ts";
+import { RequestPacer } from "../diceRoll/pacer.ts";
 import { f, fB } from "../utils.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
@@ -119,7 +121,11 @@ function parseRetryAfter(res: Response, body: string): number | null {
   return null;
 }
 
+/** Counts every market-data request so dice rolls can pace themselves. */
+export const fmpPacer = new RequestPacer(PACE_BURST, PACE_PER_SECOND);
+
 export async function fetchFMP<T = unknown>(endpoint: string): Promise<T> {
+  fmpPacer.spend(1);
   const res = await fetch(`/api/fmp/${endpoint}`);
   if (!res.ok) {
     const body = await res.text().catch(() => "(no body)");
