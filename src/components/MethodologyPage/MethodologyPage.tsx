@@ -776,7 +776,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           </p>
 
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 16px" }}>
-            Each roll checks up to 20 companies in random order and stops at the first one whose TUP payback is in your
+            Each roll checks up to 15 companies in random order and stops at the first one whose TUP payback is in your
             selected range (5–17 years when no range is selected). The dice remember what they have checked for a day
             and what they have shown you for a week, so they don't repeat a stock and the next roll continues where the
             last one stopped.

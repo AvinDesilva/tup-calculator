@@ -35,7 +35,8 @@ export interface RollOptions<T> {
   onProgress?: (stats: RollStats) => void;
   maxChecks: number;
   batchSize: number;
-  batchDelayMs: number;
+  /** How long to wait before the next batch may be sent. */
+  batchDelay: () => number;
   random?: () => number;
 }
 
@@ -56,6 +57,13 @@ export function rollStats(pool: string[], ranges: TupRangeFilter[], memory: Dice
     if (seen && matchesTupRange(memory.seenPayback(t), ranges)) seenMatches++;
   }
   return { poolSize: pool.length, checked, seenMatches };
+}
+
+async function waitUnlessCancelled(ms: number, isCancelled: () => boolean) {
+  const until = Date.now() + ms;
+  while (Date.now() < until && !isCancelled()) {
+    await new Promise(r => setTimeout(r, Math.min(250, until - Date.now())));
+  }
 }
 
 /**
@@ -104,6 +112,7 @@ export async function rollForStock<T>(o: RollOptions<T>): Promise<RollOutcome<T>
   const budget = Math.min(o.maxChecks, unchecked.length);
 
   for (let start = 0; start < budget; start += o.batchSize) {
+    await waitUnlessCancelled(o.batchDelay(), o.isCancelled);
     if (o.isCancelled()) return { kind: "cancelled", stats: stats() };
     const batch = unchecked.slice(start, Math.min(start + o.batchSize, budget));
     const results = await Promise.allSettled(batch.map(o.screen));
@@ -127,8 +136,6 @@ export async function rollForStock<T>(o: RollOptions<T>): Promise<RollOutcome<T>
     if (limited) return { kind: "rate-limited", retryAfter: limited.retryAfter, stats: stats() };
     // Nothing but errors for two whole batches: the data provider is down.
     if (successes === 0 && failures >= o.batchSize * 2) break;
-
-    if (start + o.batchSize < budget) await new Promise(r => setTimeout(r, o.batchDelayMs));
   }
 
   if (successes === 0 && failures > 0) return { kind: "api-error", stats: stats() };

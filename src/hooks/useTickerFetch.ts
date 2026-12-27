@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
-import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, RateLimitError } from "../lib/tickerSearch/api.ts";
+import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError } from "../lib/tickerSearch/api.ts";
 import {
-  BATCH_SIZE, MAX_CHECKS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
+  BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
 } from "./diceRoll.constants.ts";
 import { DiceMemory } from "../lib/diceRoll/memory.ts";
 import { rollForStock } from "../lib/diceRoll/roll.ts";
@@ -250,7 +250,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
         onProgress: stats => { if (!isCancelled()) setDiceStatus({ kind: "rolling", stats }); },
         maxChecks: MAX_CHECKS,
         batchSize: BATCH_SIZE,
-        batchDelayMs: BATCH_DELAY_MS,
+        batchDelay: () => Math.max(BATCH_DELAY_MS, fmpPacer.waitFor(BATCH_REQUESTS)),
       });
       diceMemory.save();
       if (isCancelled()) return;

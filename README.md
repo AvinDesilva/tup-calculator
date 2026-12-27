@@ -364,7 +364,7 @@ Additional context is shown alongside the verdict: Peter Lynch PEG score, DCF de
 
 The Roll Dice feature selects a random publicly traded stock, fetches its financial data, and runs the TUP calculation automatically. It draws from every actively traded company on the NYSE, NASDAQ, and AMEX — roughly 5,500 — filtering out ETFs, funds, and preferred shares.
 
-Each roll checks up to 20 unchecked companies in random order and stops at the first one whose TUP payback is in your selected range (5–17 years when no range is selected). Companies without a valid payback are skipped. The dice remember what they have checked for a day and what they have shown you for a week, so they don't repeat a stock and the next roll continues where the last one stopped.
+Each roll checks up to 15 unchecked companies in random order and stops at the first one whose TUP payback is in your selected range (5–17 years when no range is selected). Companies without a valid payback are skipped. The dice remember what they have checked for a day and what they have shown you for a week, so they don't repeat a stock and the next roll continues where the last one stopped.
 
 When a roll finds nothing, you can keep looking or tap a suggestion that widens one of your filters. Filters are never loosened on their own.
 
