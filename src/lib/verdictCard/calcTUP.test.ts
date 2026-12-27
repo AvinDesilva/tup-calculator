@@ -129,16 +129,15 @@ describe("terminal growth rate formula", () => {
     expect(r.grTerminal).toBeCloseTo(-0.51689, 4);
   });
 
-  it("8: extreme negative — fwdProduct < 0 triggers arithmetic mean fallback", () => {
+  it("8: extreme negative — a fall can't be more than -100%", () => {
     const r = calcTUP(
       makeInp({ historicalGrowth: 10, fwdGrowthY1: 50, fwdGrowthY2: -200, dividendYield: 0 }),
       "standard",
     )!;
-    // fwdProduct = 1.50 * (-1.00) = -1.50 < 0 → fallback
-    // fwdCompound = (0.50 + -2.00) / 2 = -0.75
+    // -200% counts as -100%, so fwdCompound = sqrt(1.50 * 0) - 1 = -1
     // histBlended = (0.10 + 0.50) / 2 = 0.30
-    // terminal = (0.30 + -0.75) / 2 = -0.225
-    expect(r.grTerminal).toBeCloseTo(-0.225, P);
+    // terminal = (0.30 + -1) / 2 = -0.35
+    expect(r.grTerminal).toBeCloseTo(-0.35, P);
     expect(r.grY1).toBeCloseTo(r.grTerminal, P);
     expect(r.grY2).toBeCloseTo(r.grTerminal, P);
   });

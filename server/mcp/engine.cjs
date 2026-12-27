@@ -21,9 +21,9 @@ __export(engine_exports, {
   VERDICT: () => VERDICT,
   analyzeStock: () => analyzeStock,
   calcTUP: () => calcTUP,
-  classifyLifecycle: () => classifyLifecycle,
   compactAmount: () => compactAmount,
   currencySymbol: () => currencySymbol,
+  lifecycleFromRates: () => lifecycleFromRates,
   toInputState: () => toInputState
 });
 module.exports = __toCommonJS(engine_exports);
@@ -199,6 +199,9 @@ function fixedFrictionGrowth(initial, year, ctx) {
 function netDebtPerShare(inp) {
   return inp.isFinancial ? 0 : (inp.debt - inp.cash) / inp.shares;
 }
+function twoYearRate(y1, y2) {
+  return Math.sqrt(Math.max(0, 1 + y1) * Math.max(0, 1 + y2)) - 1;
+}
 function calcTUP(inp, mode, targetPriceOverride) {
   let {
     marketCap,
@@ -227,7 +230,7 @@ function calcTUP(inp, mode, targetPriceOverride) {
     epsBase = (ttmEPS + forwardEPS) / 2, threshold = 10, startYr = 1;
     let histRate = historicalGrowth / 100, fwd1Rate = fwdGrowthY1 / 100, fwd2Rate = fwdGrowthY2 != null ? fwdGrowthY2 / 100 : fwd1Rate;
     epsBase <= 0 && (fwd1Rate = histRate, fwd2Rate = histRate);
-    let histBlended = (histRate + fwd1Rate) / 2, fwdProduct = (1 + fwd1Rate) * (1 + fwd2Rate), fwdCompoundCAGR = fwdProduct > 0 ? Math.sqrt(fwdProduct) - 1 : (fwd1Rate + fwd2Rate) / 2;
+    let histBlended = (histRate + fwd1Rate) / 2, fwdCompoundCAGR = twoYearRate(fwd1Rate, fwd2Rate);
     grTerminal = (histBlended + fwdCompoundCAGR) / 2 + divBonus, grY1 = grTerminal, grY2 = grTerminal;
   } else {
     epsBase = revenuePerShare * (targetMargin / 100), threshold = 8, startYr = Math.max(1, breakEvenYear || 1);
@@ -467,15 +470,12 @@ var MAX_GROWTH = 100, holdGrowth = (rate) => Math.max(-MAX_GROWTH, Math.min(MAX_
 function forecastGrowth(next, prev) {
   return !next || !prev ? null : holdGrowth((next - prev) / Math.abs(prev) * 100);
 }
-async function fetchEarnings(ticker) {
-  let [income, estimates] = await Promise.all([
-    fetchIncome(ticker),
-    fetchEstimates(ticker).catch((e) => {
-      if (!(e instanceof StockDataError)) throw e;
-      return [];
-    })
-  ]);
-  return { income: income ?? [], estimates: estimates ?? [] };
+function forecastGrowths(current, next, after) {
+  if (next && after && (next < 0 || after < 0)) {
+    let rate = after > 0 ? holdGrowth((Math.sqrt(after / current) - 1) * 100) : -100;
+    return [rate, rate];
+  }
+  return [forecastGrowth(next, current), forecastGrowth(after, next)];
 }
 var _fxCache = /* @__PURE__ */ new Map();
 async function fetchPair(from, to) {
@@ -498,7 +498,7 @@ async function fetchFxRate(from, to) {
   let approx = fallbackRate(from, to);
   return approx != null ? { rate: approx, live: !1 } : null;
 }
-async function lookupTicker(ticker, log, screen) {
+async function lookupTicker(ticker, log, { paybackOnly = !1, earnings } = {}) {
   let t = ticker.trim().toUpperCase();
   if (!/^[A-Z0-9$.-]{1,10}$/.test(t))
     throw new StockDataError("Invalid ticker symbol. Use letters, numbers, $, ., or - only (max 10 characters).");
@@ -511,10 +511,10 @@ async function lookupTicker(ticker, log, screen) {
     // 3) Balance Sheet (6 years — 2 used for Piotroski, up to 5 for metric history)
     fetchFMP(`balance-sheet-statement?symbol=${t}&limit=6`).then((d) => (log("  \u2713 /balance-sheet-statement \u2014 debt, cash (6 yrs)"), d)),
     // 4) Income Statement (12 years — need 11 data points for true 10-year CAGR)
-    (screen ? Promise.resolve(screen.income) : fetchIncome(t)).then((d) => (log("  \u2713 /income-statement \u2014 revenue, net income (12 yrs)"), d)),
+    (earnings ? Promise.resolve(earnings.income) : fetchIncome(t)).then((d) => (log("  \u2713 /income-statement \u2014 revenue, net income (12 yrs)"), d)),
     // 5) Analyst Estimates — swallow free-plan 404s, but let RateLimitError
     //    propagate so rollDice can classify the failure correctly.
-    (screen ? Promise.resolve(screen.estimates) : fetchEstimates(t)).then((d) => (log("  \u2713 /analyst-estimates \u2014 forward EPS & revenue est."), d)).catch((e) => {
+    (earnings ? Promise.resolve(earnings.estimates) : fetchEstimates(t)).then((d) => (log("  \u2713 /analyst-estimates \u2014 forward EPS & revenue est."), d)).catch((e) => {
       if (e instanceof RateLimitError) throw e;
       return log("  \u26A0 /analyst-estimates \u2014 not available (free plan)"), [];
     }),
@@ -522,18 +522,18 @@ async function lookupTicker(ticker, log, screen) {
     //    Non-fatal: swallow errors so a missing/free-plan dividend feed can't
     //    fail the whole lookup (yield then falls back to profile.lastDividend).
     fetchFMP(`dividends?symbol=${t}&limit=8`).then((d) => (log("  \u2713 /dividends \u2014 dividend history for forward yield"), d)).catch((e) => {
-      if (e instanceof RateLimitError || screen && !(e instanceof StockDataError)) throw e;
+      if (e instanceof RateLimitError || earnings && !(e instanceof StockDataError)) throw e;
       return log("  \u26A0 /dividends \u2014 not available"), [];
     }),
     // 7) Cash Flow Statement (12 years — matches income statement window)
-    screen ? Promise.resolve([]) : fetchFMP(`cash-flow-statement?symbol=${t}&limit=12`).then((d) => (log("  \u2713 /cash-flow-statement \u2014 operating/investing/financing flows"), d)).catch((e) => {
+    paybackOnly ? Promise.resolve([]) : fetchFMP(`cash-flow-statement?symbol=${t}&limit=12`).then((d) => (log("  \u2713 /cash-flow-statement \u2014 operating/investing/financing flows"), d)).catch((e) => {
       if (e instanceof RateLimitError) throw e;
       return log("  \u26A0 /cash-flow-statement \u2014 not available"), [];
     }),
     // 8) Historical price (monthly-sampled, last 5 years). Uses /api/historical-price
     //    (a separate proxy route), so 429s come back as r.status — surface them as
     //    RateLimitError to match the FMP path's classification.
-    screen ? Promise.resolve({ priceHistory: [] }) : fetch(`/api/historical-price?symbol=${t}`).then((r) => {
+    paybackOnly ? Promise.resolve({ priceHistory: [] }) : fetch(`/api/historical-price?symbol=${t}`).then((r) => {
       if (r.status === 429) throw new RateLimitError(null);
       return r.ok ? r.json() : { priceHistory: [] };
     }).then((d) => (log("  \u2713 /historical-price \u2014 monthly price history for graph"), d)).catch((e) => {
@@ -610,17 +610,17 @@ async function lookupTicker(ticker, log, screen) {
     let anchored = anchoredCAGR(maxIdx5);
     anchored ? avgHistGrowth5yr = anchored.rate : avgHistGrowth5yr = winsorizedMedianGrowth(maxIdx5);
   }
-  let epsT = epsOf(estFwd), epsTp1 = epsOf(estFwd2), epsTp2 = epsOf(estFwd3), analystGrowth = avgHistGrowth * 0.8, estimatedG1 = epsT > 0 ? forecastGrowth(epsTp1, epsT) : null;
+  let epsT = epsOf(estFwd), epsTp1 = epsOf(estFwd2), epsTp2 = epsOf(estFwd3), analystGrowth = avgHistGrowth * 0.8, [estimatedG1, fwdGrowthY2] = epsT > 0 ? forecastGrowths(epsT, epsTp1, epsTp2) : [null, null];
   if (estimatedG1 != null)
     analystGrowth = estimatedG1;
   else {
     let estRev = estFwd?.revenueAvg || 0, estRev2 = estFwd2?.revenueAvg || 0;
     estRev2 > 0 && estRev > 0 ? analystGrowth = holdGrowth((estRev2 / estRev - 1) * 100) : estRev > 0 && latestRevenue > 0 && (analystGrowth = holdGrowth((estRev - latestRevenue) / latestRevenue * 100));
   }
-  let fwdGrowthY1 = analystGrowth, fwdCAGRValue = null, fwdGrowthY2 = estimatedG1 != null ? forecastGrowth(epsTp2, epsTp1) : null;
+  let fwdGrowthY1 = analystGrowth, fwdCAGRValue = null;
   epsT > 0 && epsTp2 > 0 ? fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100 : epsT > 0 && epsTp1 > 0 && (fwdCAGRValue = (Math.sqrt(epsTp1 / epsT) - 1) * 100);
   let fwdGrowthY1Bear = null, fwdGrowthY2Bear = null, fwdCAGRBear = null, fwdGrowthY1Bull = null, fwdGrowthY2Bull = null, fwdCAGRBull = null, epsTp1Bear = epsOfBear(estFwd2), epsTp2Bear = epsOfBear(estFwd3), epsTp1Bull = epsOfBull(estFwd2), epsTp2Bull = epsOfBull(estFwd3);
-  epsT > 0 && (fwdGrowthY1Bear = forecastGrowth(epsTp1Bear, epsT), fwdGrowthY2Bear = forecastGrowth(epsTp2Bear, epsTp1Bear), epsTp2Bear > 0 ? fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100 : epsTp1Bear > 0 && (fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100), fwdGrowthY1Bull = forecastGrowth(epsTp1Bull, epsT), fwdGrowthY2Bull = forecastGrowth(epsTp2Bull, epsTp1Bull), epsTp2Bull > 0 ? fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100 : epsTp1Bull > 0 && (fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100));
+  epsT > 0 && ([fwdGrowthY1Bear, fwdGrowthY2Bear] = forecastGrowths(epsT, epsTp1Bear, epsTp2Bear), epsTp2Bear > 0 ? fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100 : epsTp1Bear > 0 && (fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100), [fwdGrowthY1Bull, fwdGrowthY2Bull] = forecastGrowths(epsT, epsTp1Bull, epsTp2Bull), epsTp2Bull > 0 ? fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100 : epsTp1Bull > 0 && (fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100));
   let inceptionGrowth = 30;
   if (inc.length >= 3) {
     let oldest = inc[inc.length - 1]?.revenue, newest = inc[0]?.revenue;
@@ -715,14 +715,24 @@ async function lookupTicker(ticker, log, screen) {
 }
 
 // src/mcp/engine.ts
+function lifecycleFromRates(d) {
+  if (d.revenueGrowth == null || d.operatingMargin == null) return null;
+  let revenue = 100 + d.revenueGrowth;
+  return classifyLifecycle({
+    revenueHistory: [revenue, 100],
+    netIncome: d.ttmEPS,
+    operatingIncome: revenue * d.operatingMargin / 100,
+    dividendYield: d.dividendYield
+  });
+}
 async function analyzeStock(ticker, apiKey) {
   setFmpTransport(async (endpoint) => {
     let res = await fetch(`${FMP}/${endpoint}&apikey=${encodeURIComponent(apiKey)}`);
     if (res.status === 402) throw new StockDataError("Your FMP plan doesn't include the data needed for this stock.");
     return res;
   });
-  let symbol = encodeURIComponent(ticker.trim().toUpperCase()), data = await lookupTicker(ticker, () => {
-  }, await fetchEarnings(symbol));
+  let data = await lookupTicker(ticker, () => {
+  }, { paybackOnly: !0 });
   return { data, result: calcTUP(toInputState(data), "standard") };
 }
 // Annotate the CommonJS export names for ESM import in node:
@@ -730,8 +740,8 @@ async function analyzeStock(ticker, apiKey) {
   VERDICT,
   analyzeStock,
   calcTUP,
-  classifyLifecycle,
   compactAmount,
   currencySymbol,
+  lifecycleFromRates,
   toInputState
 });
