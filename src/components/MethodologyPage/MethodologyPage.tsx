@@ -771,14 +771,15 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
 
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 16px" }}>
             The <strong style={{ color: C.text1 }}>Roll Dice</strong> feature selects a random publicly traded stock,
-            fetches its financial data, and runs the TUP calculation automatically. It draws from the full universe
-            of VTI-held equities — roughly 3,000+ US-listed stocks — filtering out ETFs, funds, and non-equity instruments.
+            fetches its financial data, and runs the TUP calculation automatically. It draws from every actively
+            traded company on the NYSE, NASDAQ, and AMEX — roughly 5,500 — filtering out ETFs, funds, and preferred shares.
           </p>
 
           <p style={{ fontSize: "15px", color: C.text2, lineHeight: 1.85, margin: "0 0 16px" }}>
-            Each roll attempts up to 20 candidates, validating that the stock produces a meaningful TUP payback
-            between 5 and 20 years. Stocks outside this range are skipped — this prevents the dice from landing
-            on companies with broken data, negative earnings, or unrealistically short/long payback periods.
+            Each roll checks up to 20 companies in random order and stops at the first one whose TUP payback is in your
+            selected range (5–17 years when no range is selected). The dice remember what they have checked for a day
+            and what they have shown you for a week, so they don't repeat a stock and the next roll continues where the
+            last one stopped.
           </p>
 
           <SubHead>Filter Settings</SubHead>
@@ -790,7 +791,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
 
           {[
             ["Market Cap", "Segment by size — Micro (&lt;$300M), Small ($300M–$2B), Mid ($2B–$10B), or Large (&gt;$10B). Defaults to All."],
-            ["Exchange", "Target a specific exchange — NYSE (includes AMEX), NASDAQ, OTC, LSE (London), or TSX (Toronto). Defaults to All."],
+            ["Exchange", "Target a specific exchange — NYSE (includes AMEX), NASDAQ, LSE (UK companies in London), or TSX (Canadian companies in Toronto, includes TSXV). Defaults to all US exchanges."],
             ["Sector", "Filter by GICS sector (Technology, Healthcare, Financial Services, etc.). The dropdown lists all 11 standard sectors."],
             ["ETF", "Replace the default VTI universe with any ETF's holdings. Type a ticker like SPY, QQQ, or ARKK — the dice will only pick from that fund's constituents."],
           ].map(([title, desc]) => (
@@ -801,9 +802,8 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
           ))}
 
           <CalloutBlock>
-            When filters are active, the delay between attempts is reduced from 3 seconds to 1.5 seconds to compensate
-            for the smaller candidate pool. If no stock matches after 20 attempts, you will see an error suggesting
-            you broaden your filters rather than a silent fallback to an unfiltered pick.
+            When a roll finds nothing, you can keep looking or tap a suggestion that widens one of your filters.
+            Your filters are never loosened on their own.
           </CalloutBlock>
         </section>
 

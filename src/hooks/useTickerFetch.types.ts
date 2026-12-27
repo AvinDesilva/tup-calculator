@@ -2,6 +2,15 @@ import type { InputState, GrowthScenario, RollFilters, FMPCashFlow, FMPIncomeSta
 import type { GuruRadarData } from "../lib/guruRadar/types.ts";
 import type { InsiderTradingData } from "../lib/insiderTrading/types.ts";
 
+import type { RollStats } from "../lib/diceRoll/roll.ts";
+import type { RollSuggestion } from "../lib/diceRoll/suggestions.ts";
+
+export type DiceStatusState =
+  | { kind: "rolling"; stats: RollStats | null }
+  | { kind: "match"; stats: RollStats; recent: string[] }
+  // suggestions stay null while they are being worked out
+  | { kind: "paused" | "exhausted" | "empty"; stats: RollStats; suggestions: RollSuggestion[] | null };
+
 export interface ValuationState {
   insiderTrading: InsiderTradingData | null;
   insiderTradingLoading: boolean;
@@ -26,15 +35,18 @@ export interface UseTickerFetchReturn {
   fetchLog: string[];
   rollingDice: boolean;
   dicePhrase: string;
+  diceStatus: DiceStatusState | null;
   isFilterOpen: boolean;
   setIsFilterOpen: React.Dispatch<React.SetStateAction<boolean>>;
   rollFilters: RollFilters;
-  setRollFilters: React.Dispatch<React.SetStateAction<RollFilters>>;
+  setRollFilters: (f: RollFilters) => void;
   hasActiveFilters: boolean;
 
   // Actions
   doFetch: (tickerOverride?: string) => Promise<number | null>;
   rollDice: () => Promise<void>;
+  rollWithFilters: (f: RollFilters) => Promise<void>;
+  replayDice: () => Promise<void>;
   cancelDice: () => void;
   resetSearch: () => void;
 

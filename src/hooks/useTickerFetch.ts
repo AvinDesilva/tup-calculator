@@ -1,20 +1,22 @@
 import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
-import { lookupTicker, lookupTickerQuick, fetchFilteredPool, RateLimitError } from "../lib/tickerSearch/api.ts";
-import type { QuickTickerData } from "../lib/tickerSearch/api.ts";
+import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, RateLimitError } from "../lib/tickerSearch/api.ts";
 import {
-  BATCH_SIZE, MAX_CANDIDATES, MAX_QUICK_MATCHES, BATCH_DELAY_MS,
-  QUICK_TIMEOUT_MS, FULL_TIMEOUT_MS,
+  BATCH_SIZE, MAX_CHECKS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
 } from "./diceRoll.constants.ts";
+import { DiceMemory } from "../lib/diceRoll/memory.ts";
+import { rollForStock } from "../lib/diceRoll/roll.ts";
+import { matchesTupRange } from "../lib/diceRoll/ranges.ts";
+import { suggestBroaderFilters } from "../lib/diceRoll/suggestions.ts";
 import { fetchInsiderTrading } from "../lib/insiderTrading/fetch.ts";
-import type { InputState, GrowthScenario, RollFilters, TupRangeFilter, HistoricalPricePoint } from "../lib/types.ts";
+import type { InputState, GrowthScenario, RollFilters, HistoricalPricePoint, TickerData } from "../lib/types.ts";
 import * as dev from "../lib/devData.ts";
 import { computeGuruData } from "../lib/guruRadar/computeGuruData.ts";
 import { logSearch } from "../lib/api/searchHistory.ts";
 import type { GuruRadarData } from "../lib/guruRadar/types.ts";
 
-import type { ValuationState, ScorecardState, UseTickerFetchReturn } from "./useTickerFetch.types.ts";
+import type { ValuationState, ScorecardState, UseTickerFetchReturn, DiceStatusState } from "./useTickerFetch.types.ts";
 
 // ─── Constants & helpers ──────────────────────────────────────────────────────
 
@@ -30,33 +32,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   });
 }
 
-function matchesTupRange(pb: number, ranges: TupRangeFilter[]): boolean {
-  if (ranges.length === 0) return pb > 4 && pb < 18;
-  return ranges.some(r => {
-    if (r === "≤7")    return pb <= 7;
-    if (r === "≤9")    return pb > 7  && pb <= 9;
-    if (r === "10–12") return pb >= 10 && pb <= 12;
-    if (r === "13–15") return pb >= 13 && pb <= 15;
-    if (r === "15+")   return pb > 15;
-    return false;
-  });
-}
-
-// Relaxed version used for quick screening — expands each boundary by ±2 years
-// to compensate for divergence between quick estimates and full analyst data.
-function matchesTupRangeWithBuffer(pb: number, ranges: TupRangeFilter[]): boolean {
-  if (ranges.length === 0) return pb > 2 && pb < 20;
-  return ranges.some(r => {
-    if (r === "≤7")    return pb <= 9;
-    if (r === "≤9")    return pb > 5  && pb <= 11;
-    if (r === "10–12") return pb >= 8  && pb <= 14;
-    if (r === "13–15") return pb >= 11 && pb <= 17;
-    if (r === "15+")   return pb > 13;
-    return false;
-  });
-}
-
-function quickDataToInputState(data: QuickTickerData): InputState {
+function toInputState(data: TickerData): InputState {
   return {
     marketCap: data.marketCap, debt: data.debt, cash: data.cash, shares: data.shares,
     ttmEPS: data.ttmEPS, forwardEPS: data.forwardEPS,
@@ -70,6 +46,12 @@ function quickDataToInputState(data: QuickTickerData): InputState {
   };
 }
 
+function paybackOf(data: TickerData): number | null {
+  return calcTUP(toInputState(data), "standard")?.payback ?? null;
+}
+
+const RECENT_ROLLS = 5;
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 export function useTickerFetch(): UseTickerFetchReturn {
@@ -82,12 +64,14 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   // Dice roll
   const [rollingDice, setRollingDice] = useState(false);
-  const diceAbortRef = useRef(false);
+  const rollIdRef = useRef(0); // bumping it cancels the roll in progress
+  const [diceMemory] = useState(() => new DiceMemory());
+  const [diceStatus, setDiceStatus] = useState<DiceStatusState | null>(null);
   const [dicePhrase, setDicePhrase] = useState(DICE_PHRASES[0]);
 
   // Dice filters
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [rollFilters, setRollFilters] = useState<RollFilters>({ marketCap: [], sector: "", exchange: [], indexEtf: "", tupRange: [] });
+  const [rollFilters, setActiveFilters] = useState<RollFilters>({ marketCap: [], sector: "", exchange: [], indexEtf: "", tupRange: [] });
   const hasActiveFilters = rollFilters.marketCap.length > 0 || rollFilters.sector !== "" || rollFilters.exchange.length > 0 || rollFilters.indexEtf !== "" || rollFilters.tupRange.length > 0;
 
   // Company data
@@ -141,83 +125,90 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   // ─── Actions ──────────────────────────────────────────────────────────────
 
-  const cancelDice = () => { diceAbortRef.current = true; };
+  const cancelDice = () => {
+    rollIdRef.current++;
+    setRollingDice(false);
+    setDiceStatus(null);
+  };
 
-  const doFetch = async (tickerOverride?: string, opts?: { suppressError?: boolean }): Promise<number | null> => {
+  const setRollFilters = (filters: RollFilters) => {
+    setActiveFilters(filters);
+    // Advice about the previous filters no longer applies
+    setDiceStatus(s => s?.kind === "rolling" ? s : null);
+  };
+
+  const clearResults = () => {
+    setError(""); setRetryAfter(null); setFetchLog([]); setIsConverted(false); setCurrencyNote(""); setCurrencyMismatchWarning(""); setValuation({ insiderTrading: null, insiderTradingLoading: false, insiderTradingFetchedAt: 0 }); setScorecard({ cashFlows: [], incomeHistory: [], balanceSheetHistory: [], epsGrowthHistory: [], description: "" }); setStrongBuyPrice(null); setBuyPrice(null); setGuruData(null); setHasSearched(true);
+    window.scrollTo(0, 0);
+  };
+
+  /** Puts a looked-up stock on screen and returns its payback. */
+  const showTicker = (t: string, data: TickerData): number | null => {
+    logSearch(t).catch(() => {});
+
+    setGuruData(computeGuruData(data));
+    setCompany(data.companyName);
+    setMeta({ sector: data.sector, industry: data.industry });
+    setIsConverted(data.isConverted || false);
+    setCurrencyNote(data.currencyNote || "");
+    setCurrencyMismatchWarning(data.currencyMismatchWarning || "");
+    // Fire insider trading fetch asynchronously (non-blocking)
+    setValuation(prev => ({ ...prev, insiderTradingLoading: true }));
+    fetchInsiderTrading(t).then(it => {
+      setValuation(prev => ({ ...prev, insiderTrading: it, insiderTradingLoading: false, insiderTradingFetchedAt: Date.now() }));
+    });
+    setScorecard({ cashFlows: data.cashFlowHistory, incomeHistory: data.incomeHistory, balanceSheetHistory: data.balanceSheetHistory, epsGrowthHistory: data.epsGrowthHistory, description: data.description });
+    setPriceHistory(data.priceHistory ?? []);
+
+    setGrowthValues({ g5: data.historicalGrowth5yr, g10: data.historicalGrowth });
+    setGrowthYears({ short: data.epsYearsShort, long: data.epsYearsLong });
+    setGrowthScenario("base");
+    setScenarioValues({
+      bear: { y1: data.fwdGrowthY1Bear ?? 0, y2: data.fwdGrowthY2Bear, cagr: data.fwdCAGRBear },
+      base: { y1: data.fwdGrowthY1, y2: data.fwdGrowthY2, cagr: data.fwdCAGR },
+      bull: { y1: data.fwdGrowthY1Bull ?? 0, y2: data.fwdGrowthY2Bull, cagr: data.fwdCAGRBull },
+    });
+    let finalGrowthPeriod: "5yr" | "10yr" = "5yr";
+    const origInp = toInputState(data);
+    let finalInp = origInp;
+    const overrides = urlOverridesRef.current;
+    if (overrides) {
+      if (overrides.gp === "10yr" && data.epsYearsLong > data.epsYearsShort) {
+        finalGrowthPeriod = "10yr";
+        finalInp = { ...finalInp, historicalGrowth: data.historicalGrowth };
+      }
+      if (overrides.hg !== null) finalInp = { ...finalInp, historicalGrowth: overrides.hg };
+      urlOverridesRef.current = null;
+    }
+    setGrowthPeriod(finalGrowthPeriod);
+    setInp(finalInp);
+
+    // Compute target prices from calcTUP rows (consistent with VDR + Y1/Y2 growth)
+    const origResult = calcTUP(origInp, "standard");
+    if (origResult && origResult.epsBase > 0 && origResult.gr > 0 && origResult.rows.length >= 10) {
+      const netDebt = (data.debt - data.cash) / data.shares;
+      const sb = origResult.rows[6].cum - netDebt;
+      const bp = origResult.rows[9].cum - netDebt;
+      setStrongBuyPrice(sb > 0 ? sb : null);
+      setBuyPrice(bp > 0 ? bp : null);
+    }
+    return origResult?.payback ?? null;
+  };
+
+  const doFetch = async (tickerOverride?: string): Promise<number | null> => {
     const t = (tickerOverride || ticker).trim().toUpperCase();
     if (!t) { setError("Enter a ticker symbol."); return null; }
+    cancelDice(); // a manual search replaces any roll in progress
     let paybackResult: number | null = null;
-    setLoading(true); setError(""); setRetryAfter(null); setFetchLog([]); setIsConverted(false); setCurrencyNote(""); setCurrencyMismatchWarning(""); setValuation({ insiderTrading: null, insiderTradingLoading: false, insiderTradingFetchedAt: 0 }); setScorecard({ cashFlows: [], incomeHistory: [], balanceSheetHistory: [], epsGrowthHistory: [], description: "" }); setStrongBuyPrice(null); setBuyPrice(null); setGuruData(null); setHasSearched(true);
-    window.scrollTo(0, 0);
+    setLoading(true);
+    clearResults();
 
     const log = (msg: string) => setFetchLog(p => [...p, msg]);
     try {
-      const data = await lookupTicker(t, log);
-      logSearch(t).catch(() => {});
-
-      setGuruData(computeGuruData(data));
-      setCompany(data.companyName);
-      setMeta({ sector: data.sector, industry: data.industry });
-      setIsConverted(data.isConverted || false);
-      setCurrencyNote(data.currencyNote || "");
-      setCurrencyMismatchWarning(data.currencyMismatchWarning || "");
-      // Fire insider trading fetch asynchronously (non-blocking)
-      setValuation(prev => ({ ...prev, insiderTradingLoading: true }));
-      fetchInsiderTrading(t).then(it => {
-        setValuation(prev => ({ ...prev, insiderTrading: it, insiderTradingLoading: false, insiderTradingFetchedAt: Date.now() }));
-      });
-      setScorecard({ cashFlows: data.cashFlowHistory, incomeHistory: data.incomeHistory, balanceSheetHistory: data.balanceSheetHistory, epsGrowthHistory: data.epsGrowthHistory, description: data.description });
-      setPriceHistory(data.priceHistory ?? []);
-
-      setGrowthValues({ g5: data.historicalGrowth5yr, g10: data.historicalGrowth });
-      setGrowthYears({ short: data.epsYearsShort, long: data.epsYearsLong });
-      setGrowthScenario("base");
-      setScenarioValues({
-        bear: { y1: data.fwdGrowthY1Bear ?? 0, y2: data.fwdGrowthY2Bear, cagr: data.fwdCAGRBear },
-        base: { y1: data.fwdGrowthY1, y2: data.fwdGrowthY2, cagr: data.fwdCAGR },
-        bull: { y1: data.fwdGrowthY1Bull ?? 0, y2: data.fwdGrowthY2Bull, cagr: data.fwdCAGRBull },
-      });
-      let finalGrowthPeriod: "5yr" | "10yr" = "5yr";
-      const origInp: InputState = {
-        marketCap: data.marketCap, debt: data.debt, cash: data.cash, shares: data.shares,
-        ttmEPS: data.ttmEPS, forwardEPS: data.forwardEPS,
-        historicalGrowth: data.historicalGrowth5yr, analystGrowth: data.analystGrowth,
-        fwdGrowthY1: data.fwdGrowthY1, fwdGrowthY2: data.fwdGrowthY2, fwdCAGR: data.fwdCAGR,
-        revenuePerShare: data.revenuePerShare, targetMargin: data.targetMargin,
-        inceptionGrowth: data.inceptionGrowth, breakEvenYear: data.breakEvenYear,
-        currentPrice: data.currentPrice, sma200: data.sma200,
-        dividendYield: data.dividendYield || 0, operatingMargin: data.operatingMargin ?? null, lifecycleStage: data.lifecycleStage, growthOverrides: {}, decayMode: "ff",
-      };
-      let finalInp = origInp;
-      const overrides = urlOverridesRef.current;
-      if (overrides) {
-        if (overrides.gp === "10yr" && data.epsYearsLong > data.epsYearsShort) {
-          finalGrowthPeriod = "10yr";
-          finalInp = { ...finalInp, historicalGrowth: data.historicalGrowth };
-        }
-        if (overrides.hg !== null) finalInp = { ...finalInp, historicalGrowth: overrides.hg };
-        urlOverridesRef.current = null;
-      }
-      setGrowthPeriod(finalGrowthPeriod);
-      setInp(finalInp);
-
-      // Compute target prices from calcTUP rows (consistent with VDR + Y1/Y2 growth)
-      const origResult = calcTUP(origInp, "standard");
-      paybackResult = origResult?.payback ?? null;
-      if (origResult && origResult.epsBase > 0 && origResult.gr > 0 && origResult.rows.length >= 10) {
-        const netDebt = (data.debt - data.cash) / data.shares;
-        const sb = origResult.rows[6].cum - netDebt;
-        const bp = origResult.rows[9].cum - netDebt;
-        setStrongBuyPrice(sb > 0 ? sb : null);
-        setBuyPrice(bp > 0 ? bp : null);
-      }
+      paybackResult = showTicker(t, await lookupTicker(t, log));
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Unknown error";
       log(`✕ Error: ${msg}`);
-      if (opts?.suppressError) {
-        setLoading(false);
-        throw e;
-      }
       if (e instanceof RateLimitError) setRetryAfter(e.retryAfter);
       setError(msg);
     }
@@ -225,168 +216,97 @@ export function useTickerFetch(): UseTickerFetchReturn {
     return paybackResult;
   };
 
-  const rollDice = async () => {
-    diceAbortRef.current = false;
+  const rollDice = async (filters: RollFilters = rollFilters) => {
+    const rollId = ++rollIdRef.current;
+    const isCancelled = () => rollId !== rollIdRef.current;
     setRollingDice(true);
     setError("");
     setRetryAfter(null);
+    setDiceStatus({ kind: "rolling", stats: null });
 
-    // Largest Retry-After (in seconds) observed across both phases. Surfaces
-    // to ErrorDisplay so the countdown matches what the server actually asked.
-    let observedRetryAfter: number | null = null;
-    const noteRetryAfter = (s: number | null) => {
-      if (s != null && (observedRetryAfter == null || s > observedRetryAfter)) {
-        observedRetryAfter = s;
-      }
+    const showRateLimit = (seconds: number | null) => {
+      setRetryAfter(seconds);
+      setError("API rate limit reached. Roll again in a moment to pick up where you left off.");
     };
 
     try {
-      console.log("[rollDice] filters:", rollFilters);
-      const pool = await fetchFilteredPool(rollFilters);
-      if (diceAbortRef.current) { setRollingDice(false); return; }
-      console.log("[rollDice] pool size:", pool.length);
-      if (pool.length === 0) {
-        setError("No stocks match these filters — try widening your criteria.");
-        setRollingDice(false);
-        return;
-      }
+      const pool = await fetchFilteredPool(filters);
+      if (isCancelled()) return;
 
-      // Fisher-Yates shuffle — no duplicate picks
-      const shuffled = [...pool];
-      for (let i = shuffled.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
-      }
+      const outcome = await rollForStock({
+        pool,
+        ranges: filters.tupRange,
+        memory: diceMemory,
+        screen: async t => {
+          const data = await withTimeout(lookupTickerForScreen(t), SCREEN_TIMEOUT_MS);
+          return data && paybackOf(data);
+        },
+        load: async t => {
+          const data = await withTimeout(lookupTicker(t, () => {}), FULL_TIMEOUT_MS);
+          return { payback: paybackOf(data), data };
+        },
+        rateLimitOf: err => err instanceof RateLimitError ? { retryAfter: err.retryAfter } : undefined,
+        isCancelled,
+        onProgress: stats => { if (!isCancelled()) setDiceStatus({ kind: "rolling", stats }); },
+        maxChecks: MAX_CHECKS,
+        batchSize: BATCH_SIZE,
+        batchDelayMs: BATCH_DELAY_MS,
+      });
+      diceMemory.save();
+      if (isCancelled()) return;
+      const { stats } = outcome;
 
-      const candidates = shuffled.slice(0, Math.min(MAX_CANDIDATES, shuffled.length));
-      const quickMatches: string[] = [];
-
-      // Outcome counters for diagnostic error messages
-      let quickRateLimited = 0;
-      let quickApiErrors   = 0;
-      let quickOutOfRange  = 0;
-      let quickInvalidPb   = 0;
-      let quickAttempted   = 0;
-
-      // ── Phase 1: Batched parallel quick screening ──────────────────────────
-      for (let batchStart = 0; batchStart < candidates.length; batchStart += BATCH_SIZE) {
-        if (diceAbortRef.current) { setRollingDice(false); return; }
-        if (quickMatches.length >= MAX_QUICK_MATCHES) break;
-
-        const batch = candidates.slice(batchStart, batchStart + BATCH_SIZE);
-        console.log(`[rollDice] quick batch ${Math.floor(batchStart / BATCH_SIZE) + 1}: ${batch.join(", ")}`);
-
-        const results = await Promise.allSettled(
-          batch.map(t => withTimeout(lookupTickerQuick(t), QUICK_TIMEOUT_MS))
-        );
-
-        for (let i = 0; i < results.length; i++) {
-          if (diceAbortRef.current) { setRollingDice(false); return; }
-          quickAttempted++;
-          const r = results[i];
-          if (r.status === "fulfilled") {
-            const testInp = quickDataToInputState(r.value);
-            const testResult = calcTUP(testInp, "standard");
-            const pb = testResult?.payback;
-            console.log(`[rollDice] ${batch[i]} payback=${pb}`);
-            if (pb != null && Number.isFinite(pb) && pb > 0 && matchesTupRangeWithBuffer(pb, rollFilters.tupRange)) {
-              quickMatches.push(batch[i]);
-            } else if (pb != null && Number.isFinite(pb) && pb > 0) {
-              quickOutOfRange++;
-            } else {
-              quickInvalidPb++;
-            }
-          } else {
-            const reason = r.reason;
-            const msg = reason instanceof Error ? reason.message : String(reason);
-            console.warn(`[rollDice] ${batch[i]} quick failed:`, msg);
-            if (reason instanceof RateLimitError) {
-              quickRateLimited++;
-              noteRetryAfter(reason.retryAfter);
-            } else {
-              quickApiErrors++;
-            }
-          }
-        }
-
-        // Short-circuit if FMP is clearly rate-limiting us
-        if (quickRateLimited > 0 && quickRateLimited >= Math.ceil(quickAttempted / 2)) {
-          console.log("[rollDice] aborting — rate limit dominates:", { quickRateLimited, quickAttempted });
+      switch (outcome.kind) {
+        case "match":
+          setTicker(outcome.ticker);
+          setIsFilterOpen(false);
+          clearResults();
+          showTicker(outcome.ticker, outcome.data);
+          setDiceStatus({ kind: "match", stats, recent: diceMemory.recentSeen(RECENT_ROLLS) });
           break;
+        case "paused":
+        case "exhausted":
+        case "empty": {
+          const kind = outcome.kind;
+          setDiceStatus({ kind, stats, suggestions: null });
+          setRollingDice(false);
+          const suggestions = await suggestBroaderFilters(filters, pool, diceMemory, fetchFilteredPool);
+          if (!isCancelled()) setDiceStatus({ kind, stats, suggestions });
+          return;
         }
-
-        // Pause between batches to let the proxy's rate-limit bucket refill
-        const moreBatches = batchStart + BATCH_SIZE < candidates.length;
-        if (moreBatches && quickMatches.length < MAX_QUICK_MATCHES) {
-          await new Promise(r => setTimeout(r, BATCH_DELAY_MS));
-        }
-      }
-
-      console.log(`[rollDice] quick matches: ${quickMatches.join(", ") || "(none)"}`, {
-        quickAttempted, quickRateLimited, quickApiErrors, quickOutOfRange, quickInvalidPb,
-      });
-
-      // ── Phase 2: Full fetch on quick matches (first valid match wins) ───────
-      let fullAttempted   = 0;
-      let fullRateLimited = 0;
-      let fullApiErrors   = 0;
-      let fullDiverged    = 0;
-
-      for (const t of quickMatches) {
-        if (diceAbortRef.current) { setRollingDice(false); return; }
-        console.log(`[rollDice] full fetch: ${t}`);
-        fullAttempted++;
-        setTicker(t);
-        setIsFilterOpen(false);
-        try {
-          const fullPb = await withTimeout(doFetch(t, { suppressError: true }), FULL_TIMEOUT_MS);
-          if (fullPb && matchesTupRange(fullPb, rollFilters.tupRange)) {
-            setRollingDice(false);
-            return;
-          }
-          fullDiverged++;
-          console.log(`[rollDice] ${t} full-fetch payback=${fullPb} — diverged, trying next`);
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
-          console.warn(`[rollDice] ${t} full fetch failed:`, msg);
-          if (err instanceof RateLimitError) {
-            fullRateLimited++;
-            noteRetryAfter(err.retryAfter);
-          } else {
-            fullApiErrors++;
-          }
-        }
-      }
-
-      console.log(`[rollDice] full phase summary:`, {
-        fullAttempted, fullRateLimited, fullApiErrors, fullDiverged,
-      });
-
-      if (!diceAbortRef.current) {
-        const totalRateLimited = quickRateLimited + fullRateLimited;
-        const totalApiErrors   = quickApiErrors   + fullApiErrors;
-        const totalAttempted   = quickAttempted   + fullAttempted;
-
-        let errMsg = "Could not find a suitable stock — try adjusting filters.";
-        if (totalRateLimited > 0 && totalRateLimited >= Math.ceil(totalAttempted / 2)) {
-          errMsg = "FMP API rate limit hit — wait a minute and try again, or check your API plan.";
-        } else if (totalRateLimited > 0) {
-          errMsg = "FMP API rate limit hit partway through the search — try again in a moment.";
-        } else if (totalApiErrors > 0 && quickMatches.length === 0 && quickOutOfRange === 0) {
-          errMsg = "FMP API errors during search — please try again.";
-        } else if (quickMatches.length === 0 && quickOutOfRange > 0) {
-          errMsg = `Searched ${quickAttempted} stocks, none matched your TUP range — try widening the range.`;
-        }
-        if (totalRateLimited > 0) setRetryAfter(observedRetryAfter);
-        setError(errMsg);
+        case "rate-limited":
+          setDiceStatus(null);
+          showRateLimit(outcome.retryAfter);
+          break;
+        case "api-error":
+          setDiceStatus(null);
+          setError("The data provider isn't responding. Please try again in a moment.");
+          break;
       }
     } catch (e) {
-      if (!diceAbortRef.current) setError(e instanceof Error ? e.message : "Failed to roll dice.");
+      if (isCancelled()) return;
+      setDiceStatus(null);
+      if (e instanceof RateLimitError) showRateLimit(e.retryAfter);
+      else setError(e instanceof Error ? e.message : "Failed to roll dice.");
     }
     setRollingDice(false);
   };
 
+  /** Applies a suggested filter change and rolls with it. */
+  const rollWithFilters = (filters: RollFilters) => {
+    setActiveFilters(filters);
+    return rollDice(filters);
+  };
+
+  /** Lets the dice land again on stocks already shown for the current filters. */
+  const replayDice = async () => {
+    const pool = await fetchFilteredPool(rollFilters).catch(() => []);
+    diceMemory.forgetSeen(pool.filter(t => matchesTupRange(diceMemory.seenPayback(t), rollFilters.tupRange)));
+    return rollDice();
+  };
+
   const resetSearch = () => {
+    cancelDice();
     setHasSearched(false);
     setCompany("");
     setTicker("");
@@ -492,11 +412,11 @@ export function useTickerFetch(): UseTickerFetchReturn {
   return {
     // Search / dice UI
     ticker, setTicker, loading, error, retryAfter, fetchLog,
-    rollingDice, dicePhrase,
+    rollingDice, dicePhrase, diceStatus,
     isFilterOpen, setIsFilterOpen, rollFilters, setRollFilters, hasActiveFilters,
 
     // Actions
-    doFetch, rollDice, cancelDice, resetSearch,
+    doFetch, rollDice, rollWithFilters, replayDice, cancelDice, resetSearch,
 
     // Fetched data
     company, meta, isConverted, currencyNote, currencyMismatchWarning,

@@ -13,6 +13,7 @@ import { MethodologyPage } from "./components/MethodologyPage";
 import { IntegrationGuide } from "./components/IntegrationGuide";
 import { Masthead } from "./components/Masthead";
 import { HeroSearch } from "./components/HeroSearch";
+import { DiceStatus } from "./components/DiceStatus";
 import { CompactTickerBar } from "./components/CompactTickerBar";
 import { DataSections } from "./components/DataSections";
 import { YearByYearBreakdown } from "./components/DataSections/YearByYearBreakdown";
@@ -35,10 +36,10 @@ export default function App() {
   const {
     // Search / dice UI
     ticker, setTicker, loading, error, retryAfter, fetchLog,
-    rollingDice, dicePhrase,
+    rollingDice, dicePhrase, diceStatus,
     isFilterOpen, setIsFilterOpen, rollFilters, setRollFilters, hasActiveFilters,
     // Actions
-    doFetch, rollDice, cancelDice, resetSearch,
+    doFetch, rollDice, rollWithFilters, replayDice, cancelDice, resetSearch,
     // Fetched data
     company, currencyMismatchWarning,
     valuation, scorecard, hasSearched,
@@ -122,6 +123,23 @@ export default function App() {
     doFetch(sym);
     incrementSearchCount();
   };
+
+  const startRoll = (roll: () => Promise<void>) => {
+    setPriceMode("adj");
+    setAnimationKey(k => k + 1);
+    roll();
+  };
+
+  const diceStatusPanel = diceStatus && (
+    <DiceStatus
+      status={diceStatus}
+      ranges={rollFilters.tupRange}
+      onKeepLooking={() => startRoll(rollDice)}
+      onReplay={() => startRoll(replayDice)}
+      onSuggestion={f => startRoll(() => rollWithFilters(f))}
+      onRevisit={sym => { setTicker(sym); handleFetch(sym); }}
+    />
+  );
 
   const handleTabChange = (tab: Tab) => {
     setActiveTab(tab);
@@ -211,11 +229,11 @@ export default function App() {
             loading={loading}
             error={error}
             retryAfter={retryAfter}
-            onRollDice={() => { setPriceMode("adj"); setAnimationKey(k => k + 1); rollDice(); }}
+            onRollDice={() => startRoll(rollDice)}
             onCancelDice={cancelDice}
             rollingDice={rollingDice}
             dicePhrase={dicePhrase}
-
+            diceStatusSlot={diceStatusPanel}
             isFilterOpen={isFilterOpen}
             onToggleFilter={() => setIsFilterOpen(o => !o)}
             rollFilters={rollFilters}
@@ -236,11 +254,11 @@ export default function App() {
               error={error}
               retryAfter={retryAfter}
               fetchLog={fetchLog}
-              onRollDice={() => { setPriceMode("adj"); setAnimationKey(k => k + 1); rollDice(); }}
+              onRollDice={() => startRoll(rollDice)}
               onCancelDice={cancelDice}
               rollingDice={rollingDice}
               dicePhrase={dicePhrase}
-
+              diceStatusSlot={diceStatus?.kind !== "match" && diceStatusPanel}
               isFilterOpen={isFilterOpen}
               onToggleFilter={() => setIsFilterOpen(o => !o)}
               rollFilters={rollFilters}
@@ -277,6 +295,9 @@ export default function App() {
             <TabNav activeTab={activeTab} onTabChange={handleTabChange} />
           </div>
         )}
+
+        {/* A match scrolls with the page so the sticky bar stays small */}
+        {hasSearched && diceStatus?.kind === "match" && diceStatusPanel}
 
         {hasSearched && activeTab === "analysis" && (
           <>
