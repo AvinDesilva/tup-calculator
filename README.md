@@ -222,10 +222,12 @@ The annualized growth rate across all available estimate years. This smooths Y1 
 
 ### 04. Dividend Yield (Total Return Component)
 
-For income-generating companies, the dividend yield represents a guaranteed annual return to shareholders independent of share price appreciation. TUP adds it to the compounding rate because it effectively accelerates EPS recovery from the investor's perspective.
+TUP assumes you reinvest dividends. Each payment buys more shares, so your share of the company's earnings grows by the dividend yield on top of EPS growth. A buyback does the same thing through a smaller share count, and that is already in EPS growth, so adding the yield treats companies that pay dividends and companies that buy back shares alike. If you spend your dividends instead, payback takes longer than shown.
+
+The yield uses the company's regular payments at their current rate. Special dividends are left out, a payment that jumps to more than three times the last two, measured by the year, counts once it has been repeated, and uneven half-yearly payments are added together. If the next payment is long overdue, the dividend is treated as stopped and the yield is 0%.
 
 ```
-Dividend Yield = Annual Dividends Per Share / Current Price × 100
+Dividend Yield = A Year of Regular Dividends / Current Price × 100
 ```
 
 **Why add it post-blend?** Averaging the yield in with the two growth rates would dilute the signal from historical and analyst EPS estimates. Adding it afterward preserves the integrity of the growth analysis while correctly boosting the total compounding rate. A company that grows EPS at 17% and pays a 5% dividend is genuinely compounding at 22% for a holder who reinvests dividends.
@@ -234,7 +236,7 @@ Dividend Yield = Annual Dividends Per Share / Current Price × 100
 
 ### 05. TUP Combined Growth Rate (Blended Assumption)
 
-Average the two inputs to produce a blended growth rate. If the company pays a dividend, its yield is added on top — because shareholders receive that return regardless of EPS growth.
+Average the two inputs to produce a blended growth rate. If the company pays a dividend, its yield is added on top, on the assumption that dividends are reinvested.
 
 ```
 Blended Growth = (Historical CAGR + Analyst Forward) / 2
@@ -316,8 +318,8 @@ The base VDR is adjusted by additional signals that capture the quality and sust
 | Margin | Op. Margin < 5% | 1.2× (faster decay) |
 | Profit | TTM EPS ≤ 0 | 1.25× (speculative) |
 | Profit | TTM EPS > 0 | 1.0× (neutral) |
-| Floor | Div Yield > 0 | 5% + ½ yield (cap 8%) |
-| Floor | Div Yield = 0 | 5% base floor |
+| Floor | Div Yield > 5% | The yield |
+| Floor | Div Yield ≤ 5% | 5% base floor |
 
 **Why these modifiers?** The lifecycle stage and initial growth magnitude capture the broad trajectory, but they miss qualitative differences between companies at the same stage. A "Mature Growth" company with 30% operating margins (wide moat) should decay slower than one with 4% margins (commodity business). Similarly, unprofitable companies with speculative growth estimates should fade faster, and dividend payers deserve a higher growth floor because their total shareholder return includes cash distributions that persist even as EPS growth slows.
 
@@ -340,14 +342,14 @@ The base VDR is adjusted by additional signals that capture the quality and sust
 - Base VDR: max(2%, 12% × 10%) = 2%
 - Margin modifier: 30% margin → 0.8×
 - Adjusted VDR: max(2%, 2% × 0.8) = 2%
-- Dynamic Floor: 5% + ½(3%) = 6.5%
-- Years 1–5 (hold): 12% → Year 6: 10% → Year 7: 8% → **Year 8+: 6.5% floor (dividend-lifted)**
+- Dynamic Floor: max(5%, 3% yield) = 5%
+- Years 1–5 (hold): 12% → Year 6: 10% → Year 7: 8% → Year 8: 6% → **Year 9+: 5% floor**
 
 #### Key Guardrails
 
 1. **Dividend Yield Adder** — The yield is added post-blend, not averaged in. A 4.9% yield on a 17.5% grower produces 22.4% total compounding, not a misleadingly inflated 18% average.
 
-2. **Dynamic Floor** — The VDR decay floor starts at 5% (GDP + inflation) and rises by half the dividend yield, capped at 8%. A 3% dividend payer floors at 6.5%, reflecting that even as EPS growth stalls, the total return to shareholders includes persistent cash distributions.
+2. **Dynamic Floor** — The VDR decay floor is the greater of 5% (GDP + inflation) and the dividend yield. A 6% dividend payer floors at 6%, reflecting that even as EPS growth stalls, the total return to shareholders includes persistent cash distributions.
 
 3. **Margin & Profitability Modifiers** — All modifiers default to neutral (1.0×) when data is unavailable. This ensures the VDR gracefully degrades to the base single-factor model rather than producing distorted results for companies with missing data.
 

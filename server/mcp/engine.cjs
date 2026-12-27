@@ -417,7 +417,7 @@ function sanitizedNetIncome(y, fallbackShares) {
 function deriveShares(mktCap, price, fmpSharesOut) {
   return mktCap > 0 && price > 0 ? mktCap / price : fmpSharesOut;
 }
-var DIV_FREQ_MAP = {
+var DAY_MS = 1440 * 60 * 1e3, DIV_FREQ_MAP = {
   quarterly: 4,
   "semi-annual": 2,
   semiannual: 2,
@@ -434,19 +434,36 @@ function inferDivFreq(records) {
   let avgGap = gaps.reduce((s, g) => s + g, 0) / gaps.length;
   return avgGap < 45 ? 12 : avgGap < 110 ? 4 : avgGap < 200 ? 2 : 1;
 }
+var dividendAmount = (d) => d.adjDividend || d.dividend || 0, isSpecial = (d) => /special/i.test(d.frequency ?? ""), labelledFreq = (d) => DIV_FREQ_MAP[(d.frequency || "").toLowerCase().replace(/[^a-z-]/g, "")], daysBetween = (from, to) => (new Date(to ?? "").getTime() - new Date(from ?? "").getTime()) / DAY_MS, paymentsPerYear = (payments) => labelledFreq(payments[0]) || (payments.length > 1 ? inferDivFreq(payments) : 1);
+function dropOneOffs(payments) {
+  let needed = paymentsPerYear(payments) === 2 ? 2 : 1;
+  return payments.filter((p, i) => {
+    let earlier = payments.slice(i + 1, i + 3);
+    if (earlier.length < needed) return !0;
+    let others = i > 0 ? [payments[i - 1], ...earlier] : earlier, yearly = (d) => dividendAmount(d) * (labelledFreq(d) ?? labelledFreq(p) ?? 1);
+    return yearly(p) <= 3 * Math.max(...others.map(yearly));
+  });
+}
+function annualDividend([latest, previous], freq) {
+  return freq === 2 && previous != null && (labelledFreq(previous) ?? 2) === 2 && !(daysBetween(previous.date, latest.date) > 300) ? dividendAmount(latest) + dividendAmount(previous) : dividendAmount(latest) * freq;
+}
 function normDivYield(raw) {
   return !raw || raw <= 0 || raw > 25 ? 0 : raw < 1 ? raw * 100 : raw;
 }
 function resolveDividendYield(args) {
   let { divHistory, quote, profile, livePrice, epsScale, fxRate } = args, log = args.log ?? (() => {
-  }), dividendYield = 0, divNote = "", divRecs = Array.isArray(divHistory) ? divHistory : divHistory?.historical ?? [];
-  if (divRecs.length >= 2 && livePrice > 0) {
-    let amounts = divRecs.map((d) => d.adjDividend || d.dividend || 0).filter((a) => a > 0);
-    if (amounts.length >= 2) {
-      let latest = amounts[0], sorted = [...amounts].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2), median = sorted.length % 2 !== 0 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, wasSpecial = latest > median * 3, adjDiv = wasSpecial ? median : latest, freqStr = (divRecs[0].frequency || "").toLowerCase().replace(/[^a-z-]/g, ""), multiplier = DIV_FREQ_MAP[freqStr] || inferDivFreq(divRecs);
-      dividendYield = adjDiv * multiplier / livePrice * 100, divNote = `adjDiv $${adjDiv.toFixed(4)} \xD7 ${multiplier} (${divRecs[0].frequency || `inferred\xD7${multiplier}`}) \xF7 $${livePrice.toFixed(2)}${wasSpecial ? " [special div filtered]" : ""}`, log(`  \u2713 Fwd div yield (dividends): ${dividendYield.toFixed(2)}%`);
+  }), dividendYield = 0, divNote = "", paid = (Array.isArray(divHistory) ? divHistory : divHistory?.historical ?? []).filter((d) => dividendAmount(d) > 0), regular = paid.filter((d) => !isSpecial(d));
+  if (regular.length > 0) {
+    let current = dropOneOffs(regular), freq = paymentsPerYear(current), isOverdue = (last, by) => daysBetween(last, by) > 365 / freq * 1.5 + 30;
+    if (isOverdue(regular[0].date, (args.now ?? /* @__PURE__ */ new Date()).toISOString()) || isOverdue(current[0].date, regular[0].date))
+      return log(`  \u2026 No regular dividend since ${current[0].date} \u2014 treating it as stopped`), { dividendYield: 0, divNote: `No regular dividend since ${current[0].date}`, unavailable: !1 };
+    if (regular.length > 1 && livePrice > 0) {
+      let annual = annualDividend(current, freq);
+      dividendYield = annual / livePrice * 100, divNote = `${annual.toFixed(4)} a year (${freq} payments) \xF7 ${livePrice.toFixed(2)}`, log(`  \u2713 Fwd div yield (dividends): ${dividendYield.toFixed(2)}%`);
     }
-  } else divRecs.length === 1 && livePrice > 0 && log("  \u2026 /dividends \u2014 only 1 record, skipping (may be special dividend)");
+  }
+  if (regular.length < 2 && regular.length < paid.length)
+    return log("  \u2026 Only special dividends, or too few regular ones to go by"), { dividendYield: 0, divNote: "No regular dividend", unavailable: !1 };
   if (dividendYield === 0) {
     let y2 = normDivYield(quote.dividendYield);
     y2 > 0 && (dividendYield = y2, divNote = `quote.dividendYield = ${quote.dividendYield}`, log(`  \u2713 Fwd div yield (quote): ${dividendYield.toFixed(2)}%`));
@@ -461,7 +478,6 @@ function fetchIncome(t) {
 function fetchEstimates(t) {
   return fetchFMP(`analyst-estimates?symbol=${t}&period=annual&limit=${ESTIMATE_LIMIT}`);
 }
-var DAY_MS = 1440 * 60 * 1e3;
 function unreportedEstimates(estimates, lastReportedYearEnd, now) {
   let time = (date) => new Date(date ?? "").getTime(), reported = time(lastReportedYearEnd), cutoff = Number.isNaN(reported) ? now.getTime() : Math.max(reported + 45 * DAY_MS, now.getTime() - 180 * DAY_MS);
   return estimates.filter((e) => time(e.date) > cutoff).sort((a, b) => time(a.date) - time(b.date));
