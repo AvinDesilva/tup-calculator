@@ -416,7 +416,7 @@ function forecastGrowth(next: number, prev: number): number | null {
  */
 function forecastGrowths(current: number, next: number, after: number): [number | null, number | null] {
   if (next && after && (next < 0 || after < 0)) {
-    const rate = after > 0 ? (Math.sqrt(after / current) - 1) * 100 : -100;
+    const rate = after > 0 ? holdGrowth((Math.sqrt(after / current) - 1) * 100) : -100;
     return [rate, rate];
   }
   return [forecastGrowth(next, current), forecastGrowth(after, next)];

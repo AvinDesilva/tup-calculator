@@ -488,7 +488,7 @@ function forecastGrowth(next, prev) {
 }
 function forecastGrowths(current, next, after) {
   if (next && after && (next < 0 || after < 0)) {
-    let rate = after > 0 ? (Math.sqrt(after / current) - 1) * 100 : -100;
+    let rate = after > 0 ? holdGrowth((Math.sqrt(after / current) - 1) * 100) : -100;
     return [rate, rate];
   }
   return [forecastGrowth(next, current), forecastGrowth(after, next)];

@@ -114,12 +114,6 @@ describe("incomplete or unusual data", () => {
     expect(data.fwdGrowthY1Bull).toBe(-50);
     expect(data.fwdGrowthY2Bull).toBe(50);
   });
-  it("holds forecast growth to 100% a year", async () => {
-    const data = await lookup(like({ estimates: [forecast(2026, 0.05), forecast(2027, 0.5, 0.04, 0.9), forecast(2028, 0.75)] }));
-    expect([data.fwdGrowthY1, data.fwdGrowthY2, data.fwdGrowthY1Bull]).toEqual([100, 50, 100]);
-    const revenueOnly = [{ date: "2026-12-31", revenueAvg: 1e9 }, { date: "2027-12-31", revenueAvg: 5e9 }];
-    expect((await lookup(like({ estimates: revenueOnly }))).fwdGrowthY1).toBe(100);
-  });
   it("counts a loss in the second year the same way", async () => {
     const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5), forecast(2028, -1)] }));
     expect([data.fwdGrowthY1, data.fwdGrowthY2]).toEqual([-100, -100]);
@@ -130,6 +124,14 @@ describe("incomplete or unusual data", () => {
     expect(s.base).toMatchObject({ y1: 50, y2: -50 });
     expect(s.bear).toEqual(s.base);
     expect(s.bull).toMatchObject({ y1: 100, y2: 12.5 });
+  });
+  it("holds forecast growth to 100% a year", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 0.05), forecast(2027, 0.5, 0.04, 0.9), forecast(2028, 0.75)] }));
+    expect([data.fwdGrowthY1, data.fwdGrowthY2, data.fwdGrowthY1Bull]).toEqual([100, 50, 100]);
+    const throughLoss = await lookup(like({ estimates: [forecast(2026, 0.05), forecast(2027, -1), forecast(2028, 5)] }));
+    expect([throughLoss.fwdGrowthY1, throughLoss.fwdGrowthY2]).toEqual([100, 100]);
+    const revenueOnly = [{ date: "2026-12-31", revenueAvg: 1e9 }, { date: "2027-12-31", revenueAvg: 5e9 }];
+    expect((await lookup(like({ estimates: revenueOnly }))).fwdGrowthY1).toBe(100);
   });
   it("treats a zero forecast as missing, not as a collapse", async () => {
     const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5), forecast(2028, 0)] }));
