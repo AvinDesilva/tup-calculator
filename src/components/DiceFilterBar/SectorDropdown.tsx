@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { C } from "../../lib/theme.ts";
 import { GICS_SECTORS } from "../../lib/constants.ts";
+import { placeDropdown, type DropdownPlacement } from "./dropdownPosition.ts";
 
 const SECTOR_OPTIONS = ["", ...GICS_SECTORS] as const;
 
@@ -10,7 +11,7 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
   const [activeIndex, setActiveIndex] = useState(-1);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const [pos, setPos] = useState<(DropdownPlacement & { left: number; width: number }) | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -18,7 +19,8 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
       const rect = triggerRef.current.getBoundingClientRect();
       const width = Math.max(rect.width, large ? 260 : 180);
       const left = Math.max(8, rect.right + window.scrollX - width);
-      setPos({ top: rect.bottom + window.scrollY, left, width });
+      const place = placeDropdown(rect, window.visualViewport?.height ?? window.innerHeight, large ? 320 : 240);
+      setPos({ ...place, anchor: place.anchor + window.scrollY, left, width });
     }
     const handler = (e: MouseEvent) => {
       const target = e.target as Node;
@@ -52,14 +54,16 @@ export function SectorDropdown({ value, onChange, large }: { value: string; onCh
   const dropdown = open && pos ? createPortal(
     <div ref={listRef} role="listbox" aria-label="Sector options" style={{
       position: "absolute",
-      top: pos.top,
+      top: pos.anchor,
+      transform: pos.up ? "translateY(-100%)" : undefined,
+      boxSizing: "border-box",
       left: pos.left,
       width: pos.width,
       zIndex: 99999,
       background: "#1a1a1a",
       border: "1px solid rgba(255,255,255,0.12)",
-      borderTop: "none",
-      maxHeight: large ? "320px" : "240px",
+      [pos.up ? "borderBottom" : "borderTop"]: "none",
+      maxHeight: pos.maxHeight,
       overflowY: "auto",
       boxShadow: "0 8px 24px rgba(0,0,0,0.8)",
     }}>
