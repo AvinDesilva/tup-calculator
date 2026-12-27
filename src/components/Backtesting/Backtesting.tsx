@@ -11,6 +11,7 @@ interface BacktestingProps {
   cashFlowHistory: FMPCashFlow[];
   priceHistory: HistoricalPricePoint[];
   shares: number;
+  isFinancial?: boolean;
   currency: string;
   fxRates: Record<string, number>;
 }
@@ -22,7 +23,7 @@ const STAGE_LABELS: Record<string, string> = {
 };
 
 export function Backtesting({
-  ticker, incomeHistory, balanceSheetHistory, priceHistory, shares, currency, fxRates,
+  ticker, incomeHistory, balanceSheetHistory, priceHistory, shares, isFinancial, currency, fxRates,
 }: BacktestingProps) {
   const { stage, rows, summary, error, spyUnavailable } = useBacktestData({
     ticker,
@@ -31,6 +32,7 @@ export function Backtesting({
     balanceSheetHistory,
     priceHistory,
     shares,
+    isFinancial,
     currency,
     fxRates,
   });
@@ -101,9 +103,8 @@ export function Backtesting({
             are unavailable from FMP, so actual next-year EPS growth is used as the forward estimate —
             meaning every valuation label was computed with perfect knowledge of future earnings.
             A real-time signal would have used analyst projections available at the time, which may have
-            been wrong. <strong style={{ color: C.text2 }}>Earnings Accuracy is the most meaningful column</strong> — it shows
-            whether the growth assumption implied by the entry price actually held over the following 3 years,
-            independent of hindsight bias.
+            been wrong. <strong style={{ color: C.text2 }}>Earnings Accuracy</strong> shows whether the growth
+            rate used held over the following 3 years. It benefits from the same hindsight, so read it as a best case.
             {!spyUnavailable && " Alpha = stock return minus SPY return over the same window."}
             {" "}Dividend yield is set to 0% for all historical snapshots.
             {" "}† = balance sheet unavailable, enterprise value estimated from market cap only.

@@ -49,7 +49,7 @@ function getGuruReasoning(name: string, radar: RadarMetricPoint[]): string {
 const dividerH = <div style={{ background: C.borderWeak, height: "1px", margin: "20px 0" }} />;
 
 export function ValuationContext({
-  strongBuyPrice, buyPrice, currentPrice, adjPrice, priceMode = "adj",
+  strongBuyPrice, buyPrice, currentPrice,
   guruData, showPriceTargets = true, metricHistory,
 }: ValuationContextProps) {
   const { money } = useMoney();
@@ -175,18 +175,15 @@ export function ValuationContext({
 
   if (!hasStrongBuy && !hasBuy && !hasGuru) return null;
 
-  const sbBelow  = hasStrongBuy && currentPrice > (strongBuyPrice as number);
+  const sbBelow  = hasStrongBuy && currentPrice <= (strongBuyPrice as number);
   const sbColor  = sbBelow ? "#10d97e" : "#f5a020";
   const buyBelow = hasBuy && currentPrice <= (buyPrice as number);
   const buyColor = buyBelow ? "#10d97e" : "#f5a020";
 
-  const refPrice  = priceMode === "listed" ? currentPrice : adjPrice;
-  const hasRef    = refPrice != null && refPrice > 0;
-  const diffLabel = priceMode === "listed" ? "vs listed price" : "vs adj. price";
-  const fmtDiff   = (pct: number) => `${pct > 0 ? "+" : ""}${pct.toFixed(1)}% ${diffLabel}`;
+  const fmtDiff   = (pct: number) => `${pct > 0 ? "+" : ""}${pct.toFixed(1)}% vs current price`;
 
-  const sbDiffPct  = hasStrongBuy && hasRef ? (((strongBuyPrice as number) - (refPrice as number)) / (refPrice as number)) * 100 : null;
-  const buyDiffPct = hasBuy && hasRef       ? (((buyPrice as number)       - (refPrice as number)) / (refPrice as number)) * 100 : null;
+  const sbDiffPct  = hasStrongBuy ? (((strongBuyPrice as number) - currentPrice) / currentPrice) * 100 : null;
+  const buyDiffPct = hasBuy ? (((buyPrice as number)       - currentPrice) / currentPrice) * 100 : null;
 
   const sbPanel: PanelData | null = hasStrongBuy ? {
     key: "strongbuy", title: "Deeply Discounted Below",

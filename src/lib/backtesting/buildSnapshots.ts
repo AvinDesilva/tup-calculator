@@ -1,4 +1,4 @@
-import { calcTUP } from "../verdictCard/calcTUP.ts";
+import { calcTUP, netDebtPerShare } from "../verdictCard/calcTUP.ts";
 import { sanitizedNetIncome } from "../tickerSearch/api.ts";
 import type { FMPIncomeStatement, FMPBalanceSheet, HistoricalPricePoint, InputState } from "../types.ts";
 import type { BacktestRow, BacktestSnapshot } from "./types.ts";
@@ -13,12 +13,13 @@ function deriveEPS(inc: FMPIncomeStatement, fallbackShares: number): number {
 }
 
 /**
- * Winsorized median of YoY EPS growth rates from index 0..maxIdx (newest-first array).
+ * Winsorized median of YoY EPS growth rates up to and including the year at
+ * `idx` (newest-first array), so nothing after the snapshot is used.
  * Returns % (e.g. 12 = 12%).
  */
-function winsorizedMedianGrowth(epsArr: number[], maxIdx: number): number {
+function winsorizedMedianGrowth(epsArr: number[], idx: number): number {
   const rates: number[] = [];
-  for (let i = 0; i < maxIdx; i++) {
+  for (let i = idx; i < epsArr.length - 1; i++) {
     const cur = epsArr[i], prev = epsArr[i + 1];
     if (prev !== 0) {
       const gr = (cur - prev) / Math.abs(prev);
@@ -88,6 +89,7 @@ function yoyGrowthPct(epsFrom: number, epsTo: number): number {
  * @param priceHistory      Oldest-first weekly price history
  * @param spyPriceHistory   Oldest-first SPY weekly prices (empty = no alpha)
  * @param currentShares     Current shares outstanding (fallback)
+ * @param isFinancial       Leave debt and cash out of the adjusted price
  */
 export function buildSnapshots(
   incomeHistory: FMPIncomeStatement[],
@@ -95,6 +97,7 @@ export function buildSnapshots(
   priceHistory: HistoricalPricePoint[],
   spyPriceHistory: HistoricalPricePoint[],
   currentShares: number,
+  isFinancial = false,
 ): BacktestRow[] {
   // Need at least 3 entries: [Y+1, Y, Y-1] — Y for snapshot, Y+1 for fwd proxy, Y-1 for hist CAGR
   if (incomeHistory.length < 3) return [];
@@ -192,6 +195,7 @@ export function buildSnapshots(
       lifecycleStage: null,
       growthOverrides: {},
       decayMode: "ff",
+      isFinancial,
     };
 
     const snapshot: BacktestSnapshot = {
@@ -217,7 +221,7 @@ export function buildSnapshots(
         snapshot,
         verdict: "avoid",
         paybackYears: null,
-        adjPrice: (marketCap + debt - cash) / shares,
+        adjPrice: marketCap / shares + netDebtPerShare(inputState),
         epsBase: null,
         grTerminal: null,
         fallingKnife: false,

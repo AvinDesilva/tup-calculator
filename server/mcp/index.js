@@ -27,8 +27,8 @@
 const { McpServer } = require("@modelcontextprotocol/sdk/server/mcp.js");
 const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
 const { z } = require("zod");
-const { calcTUP } = require("./tup.js");
-const { searchTickers, lookupTicker } = require("./fmp.js");
+const { calcTUP, classifyLifecycle, analyzeStock } = require("./engine.cjs");
+const { searchTickers } = require("./fmp.js");
 const { formatTUPResult } = require("./format.js");
 
 const API_KEY = process.env.FMP_API_KEY || null;
@@ -53,20 +53,22 @@ server.tool(
 This tool is ideal when paired with the FMP MCP Server (financial-modeling-prep-mcp-server), which provides 250+ tools for fetching financial data. Fetch the data you need via FMP MCP tools, then pass it here for TUP analysis.
 
 Required data can be obtained from these FMP MCP tools:
-  - get_company_profile → marketCap, sector, industry
-  - get_full_quote → currentPrice, ttmEPS (eps field), sharesOutstanding, priceAvg200, dividendYield
+  - get_company_profile → marketCap, price, sector, industry (shares = marketCap ÷ price)
+  - get_full_quote → currentPrice, sma200 (priceAvg200 field)
   - get_balance_sheet → totalDebt, cashAndShortTermInvestments
-  - get_income_statement → for computing historical EPS growth, operatingMargin, revenuePerShare
-  - get_analyst_estimates → forwardEPS (epsAvg field), forward growth rates
+  - get_income_statement → ttmEPS (netIncome ÷ shares), 5-year EPS growth, 3-year revenue growth, operatingMargin
+  - get_analyst_estimates → forwardEPS (epsAvg for the first fiscal year not yet reported), growth from there to the next two years
+
+All amounts must be in one currency. Convert company accounts and estimates to the currency the stock trades in, and London prices from pence to pounds.
 
 Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced / Priced for Perfection, plus a year-by-year payback schedule.`,
   {
     ticker: z.string().describe("Stock ticker symbol for labeling the output (e.g., AAPL)"),
     companyName: z.string().optional().describe("Company name for labeling (e.g., Apple Inc.)"),
-    marketCap: z.number().describe("Market capitalization in dollars"),
-    debt: z.number().describe("Total debt in dollars (from balance sheet totalDebt)"),
-    cash: z.number().describe("Cash and short-term investments in dollars"),
-    shares: z.number().describe("Shares outstanding"),
+    marketCap: z.number().describe("Market capitalization"),
+    debt: z.number().describe("Total debt (from balance sheet totalDebt)"),
+    cash: z.number().describe("Cash and short-term investments"),
+    shares: z.number().describe("Current shares outstanding (market cap ÷ price)"),
     ttmEPS: z.number().describe("Trailing twelve month earnings per share"),
     forwardEPS: z.number().describe("Forward EPS consensus estimate (analyst epsAvg)"),
     historicalGrowth: z.number().describe("Historical EPS growth rate as percentage (e.g., 15 for 15%)"),
@@ -75,30 +77,25 @@ Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced 
     currentPrice: z.number().describe("Current stock price"),
     sma200: z.number().optional().default(0).describe("200-day simple moving average price (for falling knife detection)"),
     dividendYield: z.number().optional().default(0).describe("Dividend yield as percentage (e.g., 2.5 for 2.5%)"),
-    operatingMargin: z.number().optional().describe("Operating margin as percentage (e.g., 30 for 30%) — affects growth decay rate"),
-    sector: z.string().optional().default("Unknown").describe("Company sector"),
+    operatingMargin: z.number().optional().describe("Operating margin as percentage (e.g., 30 for 30%) — used with revenueGrowth for the lifecycle stage"),
+    revenueGrowth: z.number().optional().describe("Annual revenue growth over the last 3 years as percentage. Sets the lifecycle stage, which decides how long growth holds before fading"),
+    currency: z.string().optional().default("USD").describe("ISO code of the currency all amounts are in (e.g., USD, GBP)"),
+    sector: z.string().optional().default("Unknown").describe("Company sector. Debt and cash are left out of the calculation for 'Financial Services'"),
     industry: z.string().optional().default("Unknown").describe("Company industry"),
     exchange: z.string().optional().default("").describe("Exchange (e.g., NASDAQ, NYSE)"),
   },
   async (params) => {
     try {
-      // Derive fields the TUP engine needs
-      const analystGrowth = params.fwdGrowthY1;
-      const revenuePerShare = 0; // only needed for pre-profit mode
-      const targetMargin = 15;
-      const inceptionGrowth = params.historicalGrowth;
-      const breakEvenYear = params.ttmEPS <= 0 ? 3 : 1;
-
-      // Classify lifecycle stage from growth + margin
-      let lifecycleStage = null;
-      if (params.operatingMargin != null) {
-        if (params.operatingMargin < 0) lifecycleStage = "startup";
-        else if (params.historicalGrowth > 30) lifecycleStage = "high_growth";
-        else if (params.historicalGrowth > 15) lifecycleStage = "young_growth";
-        else if (params.historicalGrowth > 5) lifecycleStage = "mature_growth";
-        else if (params.historicalGrowth >= 0) lifecycleStage = "mature_stable";
-        else lifecycleStage = "decline";
-      }
+      // The site's own rule, given growth and margin rather than full accounts
+      const lifecycleStage = params.revenueGrowth != null
+        ? classifyLifecycle({
+            revenueHistory: [100 + params.revenueGrowth, 100],
+            netIncome: params.ttmEPS,
+            operatingIncome: (100 + params.revenueGrowth) * (params.operatingMargin ?? 0) / 100,
+            dividendYield: params.dividendYield,
+          })
+        : null;
+      const isFinancial = params.sector === "Financial Services";
 
       const inp = {
         marketCap: params.marketCap,
@@ -108,24 +105,26 @@ Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced 
         ttmEPS: params.ttmEPS,
         forwardEPS: params.forwardEPS,
         historicalGrowth: params.historicalGrowth,
-        analystGrowth,
+        analystGrowth: params.fwdGrowthY1,
         fwdGrowthY1: params.fwdGrowthY1,
         fwdGrowthY2: params.fwdGrowthY2 ?? null,
-        revenuePerShare,
-        targetMargin,
-        inceptionGrowth,
-        breakEvenYear,
+        // Only used for the pre-profit mode, which this tool doesn't offer
+        revenuePerShare: 0,
+        targetMargin: 15,
+        inceptionGrowth: params.historicalGrowth,
+        breakEvenYear: 1,
         currentPrice: params.currentPrice,
         sma200: params.sma200 ?? 0,
         dividendYield: params.dividendYield ?? 0,
         operatingMargin: params.operatingMargin ?? null,
         lifecycleStage,
-        decayMode: "vdr",
+        decayMode: "ff",
         growthOverrides: {},
         fwdCAGR: null,
+        isFinancial,
       };
 
-      const result = calcTUP(inp);
+      const result = calcTUP(inp, "standard");
 
       if (!result) {
         return {
@@ -142,6 +141,8 @@ Returns a verdict: Deeply Discounted / Fairly Priced / Stretched / Fully Priced 
         sector: params.sector || "Unknown",
         industry: params.industry || "Unknown",
         exchange: params.exchange || "",
+        currency: params.currency.toUpperCase(),
+        isFinancial,
         marketCap: params.marketCap,
         debt: params.debt,
         cash: params.cash,
@@ -197,43 +198,7 @@ NOTE: If you also have the FMP MCP Server installed, prefer using its data tools
     { ticker: z.string().describe("Stock ticker symbol (e.g., AAPL, MSFT, GOOGL, TSLA)") },
     async ({ ticker }) => {
       try {
-        const data = await lookupTicker(ticker, API_KEY);
-
-        if (!data.shares || data.shares <= 0) {
-          return {
-            content: [{
-              type: "text",
-              text: `Could not find valid data for ticker "${ticker}". Please check the symbol and try again.`,
-            }],
-          };
-        }
-
-        const inp = {
-          marketCap: data.marketCap,
-          debt: data.debt,
-          cash: data.cash,
-          shares: data.shares,
-          ttmEPS: data.ttmEPS,
-          forwardEPS: data.forwardEPS,
-          historicalGrowth: data.historicalGrowth,
-          analystGrowth: data.analystGrowth,
-          fwdGrowthY1: data.fwdGrowthY1,
-          fwdGrowthY2: data.fwdGrowthY2,
-          revenuePerShare: data.revenuePerShare,
-          targetMargin: data.targetMargin,
-          inceptionGrowth: data.inceptionGrowth,
-          breakEvenYear: data.breakEvenYear,
-          currentPrice: data.currentPrice,
-          sma200: data.sma200,
-          dividendYield: data.dividendYield,
-          operatingMargin: data.operatingMargin,
-          lifecycleStage: data.lifecycleStage,
-          decayMode: "vdr",
-          growthOverrides: {},
-          fwdCAGR: null,
-        };
-
-        const result = calcTUP(inp);
+        const { data, result } = await analyzeStock(ticker, API_KEY);
 
         if (!result) {
           return {
@@ -247,7 +212,7 @@ NOTE: If you also have the FMP MCP Server installed, prefer using its data tools
         return {
           content: [{
             type: "text",
-            text: formatTUPResult(data, result),
+            text: formatTUPResult({ ...data, isFinancial: data.sector === "Financial Services" }, result),
           }],
         };
       } catch (err) {

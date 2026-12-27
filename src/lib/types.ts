@@ -37,6 +37,8 @@ export interface InputState {
   lifecycleStage: LifecycleStage | null;
   growthOverrides: Record<number, number>;
   decayMode: DecayMode;
+  /** Banks, insurers and lenders: debt and cash are their raw material, so they stay out of the adjusted price. */
+  isFinancial?: boolean;
 }
 
 // ─── Roll Dice filters ───────────────────────────────────────────────────────

@@ -23,6 +23,7 @@ interface UseBacktestDataProps {
   balanceSheetHistory: FMPBalanceSheet[];      // 6-year prefetched (fallback)
   priceHistory: HistoricalPricePoint[];
   shares: number;
+  isFinancial?: boolean;
   currency: string;
   fxRates: FxRates;
 }
@@ -42,6 +43,7 @@ export function useBacktestData({
   balanceSheetHistory,
   priceHistory,
   shares,
+  isFinancial,
   currency,
   fxRates,
 }: UseBacktestDataProps): BacktestState {
@@ -135,6 +137,7 @@ export function useBacktestData({
         priceHistory,
         spyPrices,
         shares,
+        isFinancial,
       );
 
       if (abortRef.current) return;
