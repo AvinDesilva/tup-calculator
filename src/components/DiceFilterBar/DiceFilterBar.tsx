@@ -1,13 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import { C } from "../../lib/theme.ts";
 import { SectorDropdown } from "./SectorDropdown.tsx";
 import { DEFAULT_FILTERS, filtersEqual, isDefault, CAPS, EXCHANGES, TUP_RANGES } from "./DiceFilterBar.helpers.ts";
+import { SUPPORTED_ETFS, etfUniverse, normalizeEtf, unsupportedEtfMessage } from "../../lib/tickerSearch/etf.ts";
 import type { DiceFilterBarProps } from "./DiceFilterBar.types.ts";
 import type { MarketCapTier, ExchangeFilter, TupRangeFilter } from "../../lib/types.ts";
 
 export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant = "compact" }: DiceFilterBarProps) {
   const [pending, setPending] = useState(activeFilters);
   const [applied, setApplied] = useState(false);
+  const [etfError, setEtfError] = useState("");
+  const etfId = useId();
   const hero = variant === "hero";
 
   // Sync pending when activeFilters change externally (e.g. reset)
@@ -18,13 +21,19 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
   const showReset = !isDefault(activeFilters) || !pendingIsDefault;
 
   const handleApply = () => {
-    onApply(pending);
+    const indexEtf = normalizeEtf(pending.indexEtf);
+    if (indexEtf && !etfUniverse(indexEtf)) {
+      setEtfError(unsupportedEtfMessage(indexEtf));
+      return;
+    }
+    onApply({ ...pending, indexEtf });
     setApplied(true);
     setTimeout(() => setApplied(false), 1500);
   };
 
   const handleReset = () => {
     setPending(DEFAULT_FILTERS);
+    setEtfError("");
     onReset();
   };
 
@@ -185,7 +194,17 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
         placeholder="VTI"
         aria-label="Filter by ETF ticker"
         value={pending.indexEtf}
-        onChange={e => setPending(p => ({ ...p, indexEtf: e.target.value.toUpperCase() }))}
+        list={`${etfId}-list`}
+        autoComplete="off"
+        spellCheck={false}
+        aria-invalid={etfError !== ""}
+        aria-describedby={etfError ? `${etfId}-error` : undefined}
+        onChange={e => {
+          const indexEtf = e.target.value.toUpperCase();
+          setEtfError("");
+          setPending(p => ({ ...p, indexEtf }));
+        }}
+        onKeyDown={e => { if (e.key === "Enter" && hasPendingChanges) handleApply(); }}
         style={{
           background: "transparent",
           border: "none",
@@ -199,7 +218,14 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
           letterSpacing: "0.08em",
         }}
       />
+      <datalist id={`${etfId}-list`}>
+        {SUPPORTED_ETFS.map(t => <option key={t} value={t} />)}
+      </datalist>
     </div>
+  );
+
+  const etfErrorLine = etfError && (
+    <div id={`${etfId}-error`} role="alert" style={{ flexBasis: "100%", fontSize: "12px", lineHeight: 1.4, color: "#ff4136", textAlign: hero ? "center" : "right" }}>{etfError}</div>
   );
 
   const applyResetButtons = (
@@ -265,6 +291,7 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
             {sectorField}
             {etfField}
             {applyResetButtons}
+            {etfErrorLine}
           </div>
         </div>
       </div>
@@ -293,6 +320,7 @@ export function DiceFilterBar({ isOpen, activeFilters, onApply, onReset, variant
           {etfField}
           <div style={{ marginLeft: "6px" }}>{applyResetButtons}</div>
         </div>
+        {etfErrorLine}
       </div>
     </div>
   );

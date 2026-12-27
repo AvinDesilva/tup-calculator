@@ -793,7 +793,7 @@ export function MethodologyPage({ onBack }: MethodologyPageProps) {
             ["Market Cap", "Segment by size — Micro (&lt;$300M), Small ($300M–$2B), Mid ($2B–$10B), or Large (&gt;$10B). Defaults to All."],
             ["Exchange", "Target a specific exchange — NYSE (includes AMEX), NASDAQ, LSE (UK companies in London), or TSX (Canadian companies in Toronto, includes TSXV). Defaults to all US exchanges."],
             ["Sector", "Filter by GICS sector (Technology, Healthcare, Financial Services, etc.). The dropdown lists all 11 standard sectors."],
-            ["ETF", "Replace the default VTI universe with any ETF's holdings. Type a ticker like SPY, QQQ, or ARKK — the dice will only pick from that fund's constituents."],
+            ["ETF", "Only pick companies from a fund's index. Works with the total US market (VTI, ITOT), S&amp;P 500 (SPY, VOO, IVV, SPYM, RSP), Nasdaq-100 (QQQ, QQQM, QQQE), Dow (DIA), and S&amp;P 500 sector funds such as XLK or XLF. Other ETFs aren't supported yet."],
           ].map(([title, desc]) => (
             <div key={title as string} style={{ padding: "16px 0", borderTop: `1px solid ${C.borderWeak}` }}>
               <div style={{ fontSize: "14px", fontWeight: 700, color: C.text1, marginBottom: "6px" }}>{title}</div>
