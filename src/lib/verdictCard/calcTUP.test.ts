@@ -358,7 +358,7 @@ describe("fixed friction decay", () => {
       makeInp({
         lifecycleStage: "high_growth", // hold = 3
         decayMode: "ff",
-        historicalGrowth: 30, fwdGrowthY1: 25, fwdGrowthY2: 20,
+        historicalGrowth: 20, fwdGrowthY1: 18, fwdGrowthY2: 18,
         dividendYield: 0,
       }),
       "standard",
@@ -406,7 +406,7 @@ describe("fixed friction decay", () => {
       makeInp({
         lifecycleStage: "startup", // hold = 7
         decayMode: "ff",
-        historicalGrowth: 30, fwdGrowthY1: 28, fwdGrowthY2: 25,
+        historicalGrowth: 20, fwdGrowthY1: 18, fwdGrowthY2: 15,
         dividendYield: 0,
       }),
       "standard",
