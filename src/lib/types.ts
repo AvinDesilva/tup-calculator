@@ -14,6 +14,9 @@ export type PriceMode = "adj" | "listed";
 
 // ─── Calculator inputs ────────────────────────────────────────────────────────
 
+/** What next year's forecast growth was worked out from. */
+export type ForecastSource = "earnings" | "revenue" | "past";
+
 export interface InputState {
   marketCap: number;
   debt: number;
@@ -26,6 +29,7 @@ export interface InputState {
   fwdGrowthY1: number;
   fwdGrowthY2: number | null;
   fwdCAGR: number | null;
+  fwdGrowthSource?: ForecastSource;
   revenuePerShare: number;
   targetMargin: number;
   inceptionGrowth: number;
@@ -214,13 +218,19 @@ export interface TickerData {
   analystGrowth: number;
   fwdGrowthY1: number;
   fwdGrowthY2: number | null;
+  fwdGrowthSource: ForecastSource;
+  /** Forecast earnings growth per year; null when it can't be worked out. */
   fwdCAGR: number | null;
+  /** The forecasts start or end in a loss, so they give no growth rate to project. */
+  fwdLoss: boolean;
   fwdGrowthY1Bear: number | null;
   fwdGrowthY2Bear: number | null;
   fwdCAGRBear: number | null;
+  fwdLossBear: boolean;
   fwdGrowthY1Bull: number | null;
   fwdGrowthY2Bull: number | null;
   fwdCAGRBull: number | null;
+  fwdLossBull: boolean;
   revenuePerShare: number;
   targetMargin: number;
   inceptionGrowth: number;

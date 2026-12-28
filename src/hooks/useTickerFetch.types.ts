@@ -1,4 +1,5 @@
 import type { InputState, GrowthScenario, RollFilters, FMPCashFlow, FMPIncomeStatement, FMPBalanceSheet, EpsGrowthPoint, HistoricalPricePoint } from "../lib/types.ts";
+import type { ForecastGrowth } from "../lib/verdictCard/growthScenarios.ts";
 import type { GuruRadarData } from "../lib/guruRadar/types.ts";
 import type { InsiderTradingData } from "../lib/insiderTrading/types.ts";
 
@@ -74,6 +75,6 @@ export interface UseTickerFetchReturn {
   setGrowthScenario: React.Dispatch<React.SetStateAction<GrowthScenario>>;
   growthValues: { g5: number; g10: number };
   growthYears: { short: number; long: number };
-  scenarioValues: Record<GrowthScenario, { y1: number; y2: number | null; cagr: number | null }>;
+  scenarioValues: Record<GrowthScenario, ForecastGrowth>;
   hasScenarioData: boolean;
 }

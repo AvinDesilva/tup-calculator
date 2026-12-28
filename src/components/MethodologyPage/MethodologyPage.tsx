@@ -371,9 +371,11 @@ export function MethodologyPage({ onBack, openAt }: MethodologyPageProps) {
             between −100% and +100% a year.
           </p>
           <CalloutBlock label="Revenue Fallback">
-            If analyst EPS estimates are unavailable, TUP falls back to
+            If analyst EPS estimates are unavailable, or start from a loss, TUP falls back to
             analyst <em>revenue</em> estimates using the same CAGR formula. If no estimates are available
-            at all, the analyst growth defaults to 80% of the historical CAGR.
+            at all, the analyst growth defaults to 80% of the historical CAGR. When the EPS base itself
+            is a loss, historical growth is used throughout. The price graph draws no projection from
+            forecasts that start or end in a loss.
           </CalloutBlock>
 
           <SubHead>Forward Growth Components: Y1, Y2, and Terminal Rate</SubHead>

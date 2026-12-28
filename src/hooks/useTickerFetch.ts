@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 
 import { calcTUP } from "../lib/verdictCard/calcTUP.ts";
 import { growthScenarios } from "../lib/verdictCard/growthScenarios.ts";
+import type { ForecastGrowth } from "../lib/verdictCard/growthScenarios.ts";
 import { toInputState } from "../lib/verdictCard/toInputState.ts";
 import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
@@ -92,7 +93,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
   // Growth scenarios
   const [growthScenario, setGrowthScenario] = useState<GrowthScenario>("base");
-  const [scenarioValues, setScenarioValues] = useState<Record<GrowthScenario, { y1: number; y2: number | null; cagr: number | null }>>({
+  const [scenarioValues, setScenarioValues] = useState<Record<GrowthScenario, ForecastGrowth>>({
     bear: { y1: 0, y2: null, cagr: null },
     base: { y1: 0, y2: null, cagr: null },
     bull: { y1: 0, y2: null, cagr: null },
@@ -339,6 +340,8 @@ export function useTickerFetch(): UseTickerFetchReturn {
         analystGrowth: dev.DEV_INP.analystGrowth,
         fwdGrowthY1: dev.DEV_SCENARIO_VALUES.base.y1,
         fwdGrowthY2: dev.DEV_SCENARIO_VALUES.base.y2,
+        fwdGrowthSource: "earnings",
+        fwdLoss: false, fwdLossBear: false, fwdLossBull: false,
         fwdCAGR: dev.DEV_SCENARIO_VALUES.base.cagr,
         fwdGrowthY1Bear: dev.DEV_SCENARIO_VALUES.bear.y1,
         fwdGrowthY2Bear: dev.DEV_SCENARIO_VALUES.bear.y2,
