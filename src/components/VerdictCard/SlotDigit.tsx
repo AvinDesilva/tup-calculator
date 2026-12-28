@@ -7,11 +7,13 @@ interface SlotDigitProps {
   color: string;
   delay: number;
   spinKey: number;
+  /** Fade the digit's top and bottom edges. Turn off at small text sizes, where it eats the digit. */
+  fadeEdges?: boolean;
 }
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
-function SlotDigitImpl({ digit, color, delay, spinKey }: SlotDigitProps) {
+function SlotDigitImpl({ digit, color, delay, spinKey, fadeEdges = true }: SlotDigitProps) {
   const [target, setTarget] = useState(10 + digit);
   const [prevSpinKey, setPrevSpinKey] = useState(spinKey);
   const [prevDigit, setPrevDigit] = useState(digit);
@@ -65,16 +67,18 @@ function SlotDigitImpl({ digit, color, delay, spinKey }: SlotDigitProps) {
         ))}
       </span>
       {/* Gradient vignettes */}
-      <span style={{
-        position: "absolute", top: 0, left: 0, right: 0, height: "35%",
-        background: `linear-gradient(to bottom, ${C.bg} 0%, transparent 100%)`,
-        pointerEvents: "none",
-      }} />
-      <span style={{
-        position: "absolute", bottom: 0, left: 0, right: 0, height: "35%",
-        background: `linear-gradient(to top, ${C.bg} 0%, transparent 100%)`,
-        pointerEvents: "none",
-      }} />
+      {fadeEdges && <>
+        <span style={{
+          position: "absolute", top: 0, left: 0, right: 0, height: "35%",
+          background: `linear-gradient(to bottom, ${C.bg} 0%, transparent 100%)`,
+          pointerEvents: "none",
+        }} />
+        <span style={{
+          position: "absolute", bottom: 0, left: 0, right: 0, height: "35%",
+          background: `linear-gradient(to top, ${C.bg} 0%, transparent 100%)`,
+          pointerEvents: "none",
+        }} />
+      </>}
     </span>
   );
 }

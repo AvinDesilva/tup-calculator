@@ -1,5 +1,6 @@
 import { useRef, useCallback, useEffect, useLayoutEffect } from "react";
 import { C } from "../../../lib/theme.ts";
+import { ArrowBadge } from "../../primitives";
 import { MetricContextCard } from "./MetricContextCard.tsx";
 import type { MetricContext } from "../../../lib/guruRadar/metricHistory.ts";
 import type { RadarMetricPoint } from "../../../lib/guruRadar/types.ts";
@@ -129,16 +130,15 @@ export function ExpandedContextCarousel({ contexts, radar, activeIndex, onIndexC
           style={{
             background: "none",
             border: "none",
-            padding: "0 2px",
+            padding: 4,
+            lineHeight: 0,
             cursor: activeIndex === 0 ? "default" : "pointer",
-            fontSize: 16,
-            lineHeight: 1,
-            color: activeIndex === 0 ? C.text3 : C.text2,
             opacity: activeIndex === 0 ? 0.35 : 1,
-            transition: "color 0.15s, opacity 0.15s",
+            transition: "opacity 0.15s",
+            touchAction: "manipulation",
             flexShrink: 0,
           }}
-        >‹</button>
+        ><ArrowBadge direction="left" size={28} /></button>
 
         <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
           {contexts.map((_, i) => (
@@ -168,16 +168,15 @@ export function ExpandedContextCarousel({ contexts, radar, activeIndex, onIndexC
           style={{
             background: "none",
             border: "none",
-            padding: "0 2px",
+            padding: 4,
+            lineHeight: 0,
             cursor: activeIndex === contexts.length - 1 ? "default" : "pointer",
-            fontSize: 16,
-            lineHeight: 1,
-            color: activeIndex === contexts.length - 1 ? C.text3 : C.text2,
             opacity: activeIndex === contexts.length - 1 ? 0.35 : 1,
-            transition: "color 0.15s, opacity 0.15s",
+            transition: "opacity 0.15s",
+            touchAction: "manipulation",
             flexShrink: 0,
           }}
-        >›</button>
+        ><ArrowBadge direction="right" size={28} /></button>
       </div>
     </div>
   );
