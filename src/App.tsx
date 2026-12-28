@@ -318,6 +318,7 @@ export default function App() {
                 priceHistory={priceHistory}
                 currentPrice={inp.currentPrice}
                 ticker={ticker}
+                forwardEPS={inp.forwardEPS}
                 scenarioValues={scenarioValues}
                 growthScenario={growthScenario}
                 result={result}

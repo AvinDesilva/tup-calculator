@@ -1,28 +1,32 @@
 import { useState } from "react";
+import { useMoney } from "../../../contexts/CurrencyContext.ts";
 import { f } from "../../../lib/utils.ts";
 import { SectionLabel, DerivedStat } from "../../primitives";
 import type { GrowthAssumptionsProps } from "./GrowthAssumptions.types.ts";
-import { twoYearRate } from "../../../lib/verdictCard/calcTUP.ts";
+import { blendGrowth } from "../../../lib/verdictCard/calcTUP.ts";
 
 export function GrowthAssumptions({
   inp, growthPeriod, growthYears, epsGrowthHistory, onGrowthPeriodChange,
 }: GrowthAssumptionsProps) {
+  const { money } = useMoney();
   const [chartExpanded, setChartExpanded] = useState(false);
 
   const divYield = inp.dividendYield || 0;
   const divIsAccelerator = divYield > 3;
 
-  // Compute blended growth rates (growth-only, no dividend)
-  const histRate = inp.historicalGrowth;
-  const fwd1 = inp.fwdGrowthY1;
-  const fwd2 = inp.fwdGrowthY2 ?? fwd1;
+  // The same steps the payback calculation takes (growth only, no dividend)
+  const { usesPastGrowth, y1: fwd1, y2: fwd2, histBlended, fwdCompound, blended: blendedTerminal } = blendGrowth(inp);
 
-  // Historical Blended: (Hist CAGR + Y1) / 2
-  const histBlended = (histRate + fwd1) / 2;
-  // Forward Compound CAGR: geometric mean of Y1 and Y2 (in %)
-  const fwdCompoundCAGR = twoYearRate(fwd1 / 100, fwd2 / 100) * 100;
-  // Terminal: (Historical Blended + Forward Compound) / 2
-  const blendedTerminal = (histBlended + fwdCompoundCAGR) / 2;
+  const y1Source = usesPastGrowth || inp.fwdGrowthSource === "past" ? "past growth"
+    : inp.fwdGrowthSource === "revenue" ? "revenue est." : "analyst est.";
+  const y2Source = !usesPastGrowth && inp.fwdGrowthY2 == null ? "same as Y1" : y1Source;
+
+  const loss = inp.forwardEPS < 0
+    ? `Analysts expect a loss of ${money(-inp.forwardEPS)} a share this fiscal year, so there is no earnings growth forecast.`
+    : usesPastGrowth ? "Earnings are negative on average across last year and this year's forecast." : null;
+  const standIn = usesPastGrowth ? "Past growth is used instead, but it can't turn a loss into a payback."
+    : inp.fwdGrowthSource === "revenue" ? "Forecast revenue growth is used instead."
+    : inp.fwdGrowthSource === "past" ? "Past growth is used instead." : "";
 
   const labelSm: React.CSSProperties = {
     fontSize: "11px", fontWeight: 600, letterSpacing: "0.08em",
@@ -232,24 +236,27 @@ export function GrowthAssumptions({
 
           {/* Y1 Forward Growth (input) */}
           <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: "10px", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: "#555" }}>Y1 Fwd Growth</div>
-          <div style={{ padding: "6px 12px 6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "9px", color: "#444", textAlign: "right" }}>analyst est.</div>
+          <div style={{ padding: "6px 12px 6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "9px", color: "#444", textAlign: "right" }}>{y1Source}</div>
           <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", fontWeight: 500, color: "#666", textAlign: "right" }}>{f(fwd1)}%</div>
 
           {/* Y2 Forward Growth (input) */}
           <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: "10px", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: "#555" }}>Y2 Fwd Growth</div>
-          <div style={{ padding: "6px 12px 6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "9px", color: "#444", textAlign: "right" }}>analyst est.</div>
+          <div style={{ padding: "6px 12px 6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "9px", color: "#444", textAlign: "right" }}>{y2Source}</div>
           <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", fontWeight: 500, color: "#666", textAlign: "right" }}>{f(fwd2)}%</div>
 
           {/* Forward Compound (intermediate) */}
           <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontSize: "10px", fontWeight: 500, letterSpacing: "0.06em", textTransform: "uppercase", color: "#555" }}>Fwd Compound</div>
           <div style={{ padding: "6px 12px 6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "9px", color: "#444", textAlign: "right" }}>GM(Y1, Y2)</div>
-          <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", fontWeight: 500, color: "#666", textAlign: "right" }}>{f(fwdCompoundCAGR)}%</div>
+          <div style={{ padding: "6px 0", borderBottom: "1px solid rgba(255,255,255,0.04)", fontFamily: "'JetBrains Mono', monospace", fontSize: "12px", fontWeight: 500, color: "#666", textAlign: "right" }}>{f(fwdCompound)}%</div>
 
           {/* Blended Rate */}
           <div style={{ padding: "7px 0", ...labelSm }}>Blended Rate</div>
           <div style={{ padding: "7px 12px 7px 0", ...formulaSm }}>(HB + FC) / 2</div>
           <div style={{ padding: "7px 0", ...valueSm, color: "#C4A06E" }}>{f(blendedTerminal)}%</div>
         </div>
+        {loss && (
+          <p style={{ fontSize: "11px", color: "#888888", lineHeight: 1.6, margin: "8px 0 0" }}>{loss} {standIn}</p>
+        )}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: "1px solid rgba(255,255,255,0.04)" }}>

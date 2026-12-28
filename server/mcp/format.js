@@ -23,6 +23,9 @@ function formatTUPResult(data, result) {
     : VERDICT[result.verdict].label + (result.verdict === "spec_buy" ? " (Falling Knife)" : "");
   const payback = result.paybackNote ? "N/A" : `${result.payback ?? "30+"} years`;
 
+  const y1Source = data.fwdGrowthSource === "revenue" ? ` (from revenue forecasts${data.forwardEPS < 0 ? ", because a loss is expected this year" : ""})`
+    : data.fwdGrowthSource === "past" ? " (from past growth, because there is no usable forecast)" : "";
+
   const lines = [
     `# TUP Analysis: ${data.companyName} (${data.ticker})`,
     ``,
@@ -53,8 +56,9 @@ function formatTUPResult(data, result) {
     ``,
     `## Growth Assumptions`,
     `- Historical EPS Growth (CAGR): ${fmt(data.historicalGrowth5yr ?? data.historicalGrowth)}%`,
-    `- Forward Growth Y1: ${fmt(data.fwdGrowthY1)}%`,
+    `- Forward Growth Y1: ${fmt(data.fwdGrowthY1)}%${y1Source}`,
     data.fwdGrowthY2 != null ? `- Forward Growth Y2: ${fmt(data.fwdGrowthY2)}%` : null,
+    result.epsBase <= 0 ? `- The EPS base is a loss, so past growth is used in place of the forward growth above` : null,
     `- Blended Growth Rate (used in calc): ${fmt(result.gr * 100)}%`,
     result.growthLimit ? `- Growth Limit: earnings growth is held to 30% a year after year 1, because only about 1 in 10 companies keep up more for five years. Without the limit, payback would be ${result.growthLimit.paybackWithout ?? "30+"} years` : null,
     `- Decay Model: Fixed Friction. ${data.lifecycleStage ? "After a hold period set by the lifecycle stage, growth" : "The lifecycle stage is unknown, so there is no hold period: growth"} fades 5 points a year to 3% plus the dividend yield`,

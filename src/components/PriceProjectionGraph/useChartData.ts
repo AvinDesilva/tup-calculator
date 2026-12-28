@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useReducer } from "react";
 import { fixedFrictionGrowth, limitFastGrowth } from "../../lib/companyScorecard/vdr.ts";
 import type { VDRContext } from "../../lib/companyScorecard/vdr.ts";
-import type { GrowthScenario, HistoricalPricePoint, LifecycleStage, TUPResult } from "../../lib/types.ts";
+import type { HistoricalPricePoint, LifecycleStage } from "../../lib/types.ts";
 import type { ChartPoint } from "./constants.ts";
+import type { ProjectionRates } from "./projection.ts";
 
 // How many weeks of history to show and how many years to project per view
 const HIST_WEEKS = { 2: 104, 5: 260, 10: 520 } as const;
@@ -33,8 +34,7 @@ function toMonthly<T extends { date: string }>(pts: T[]): T[] {
 export function useChartData(
   priceHistory: HistoricalPricePoint[],
   currentPrice: number,
-  scenarioValues: Record<GrowthScenario, { y1: number; y2: number | null; cagr: number | null }>,
-  result: TUPResult | null,
+  rates: ProjectionRates,
   viewYears: 2 | 5 | 10,
   rollingDice: boolean,
   lifecycleStage: LifecycleStage | null | undefined,
@@ -42,19 +42,6 @@ export function useChartData(
 ): { chartData: ChartPoint[]; todayLabel: string; chartKey: string; yDomain: [number, number] } {
   const chartData = useMemo<ChartPoint[]>(() => {
     if (currentPrice <= 0) return [];
-
-    // ── CAGR for each scenario (percent) ─────────────────────────────────────
-    const fallbackRate = (result?.grTerminal ?? result?.gr ?? 0.1) * 100;
-    const getRate = (s: "bear" | "base" | "bull"): number => {
-      const cagr = scenarioValues[s].cagr;
-      if (cagr != null) return cagr;
-      if (s === "base") return fallbackRate;
-      if (s === "bull") return fallbackRate * 1.5;
-      return fallbackRate * 0.5;
-    };
-    const bearRate = getRate("bear");
-    const baseRate = getRate("base");
-    const bullRate = getRate("bull");
 
     // ── 200-day SMA (rolling 40-week average) ────────────────────────────────
     // 200 trading days ÷ 5 trading days/week = 40-week window.
@@ -86,9 +73,9 @@ export function useChartData(
     const joinPoint: ChartPoint = {
       label: todayLabel,
       historical: currentPrice,
-      base: currentPrice,
-      bull: currentPrice,
-      bear: currentPrice,
+      base: rates.base != null ? currentPrice : undefined,
+      bull: rates.bull != null ? currentPrice : undefined,
+      bear: rates.bear != null ? currentPrice : undefined,
     };
 
     // ── FF decay: build yearly price anchors ─────────────────────────────────
@@ -113,9 +100,9 @@ export function useChartData(
       return anchors;
     };
 
-    const baseAnchors = buildAnchors(baseRate);
-    const bullAnchors = buildAnchors(bullRate);
-    const bearAnchors = buildAnchors(bearRate);
+    const baseAnchors = rates.base != null ? buildAnchors(rates.base) : null;
+    const bullAnchors = rates.bull != null ? buildAnchors(rates.bull) : null;
+    const bearAnchors = rates.bear != null ? buildAnchors(rates.bear) : null;
 
     // Exponential interpolation between integer-year anchors for smooth sub-year points:
     // price(k + α) = anchors[k] × (anchors[k+1] / anchors[k])^α
@@ -126,6 +113,12 @@ export function useChartData(
       if (alpha === 0 || anchors[k] === 0) return anchors[k];
       return anchors[k] * Math.pow(anchors[k1] / anchors[k], alpha);
     };
+
+    const priceOn = (anchors: number[] | null, frac: number) =>
+      anchors ? parseFloat(priceAt(anchors, frac).toFixed(2)) : undefined;
+
+    // Nothing to project: history gets the whole width
+    if (!baseAnchors && !bullAnchors && !bearAnchors) return [...historical, joinPoint];
 
     // ── Projection points — sized so projections fill 1/2 of chart width ──
     // Each recharts data point gets equal x-axis space. We want:
@@ -138,14 +131,14 @@ export function useChartData(
       d.setDate(d.getDate() + Math.round(frac * 365.25));
       return {
         label: formatMonthLabel(toDateStr(d)),
-        base: parseFloat(priceAt(baseAnchors, frac).toFixed(2)),
-        bull: parseFloat(priceAt(bullAnchors, frac).toFixed(2)),
-        bear: parseFloat(priceAt(bearAnchors, frac).toFixed(2)),
+        base: priceOn(baseAnchors, frac),
+        bull: priceOn(bullAnchors, frac),
+        bear: priceOn(bearAnchors, frac),
       };
     });
 
     return [...historical, joinPoint, ...projectionPoints];
-  }, [priceHistory, currentPrice, scenarioValues, result, viewYears, lifecycleStage, dividendYield]);
+  }, [priceHistory, currentPrice, rates, viewYears, lifecycleStage, dividendYield]);
 
   // Label of the "today" join point — used for the reference line
   const todayLabel = useMemo(() => formatMonthLabel(toDateStr(new Date())), []);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcTUP } from "./calcTUP.ts";
+import { blendGrowth, calcTUP } from "./calcTUP.ts";
 import { priceTargets } from "./priceTargets.ts";
 import { stepGrowth, setGrowth } from "./adjustGrowth.ts";
 import type { InputState, LifecycleStage } from "../types.ts";
@@ -190,5 +190,16 @@ describe("growth buttons", () => {
   });
   it("keep a missing second-year forecast missing", () => {
     expect(stepGrowth({ ...mixed, fwdGrowthY2: null, fwdCAGR: null }, 1)).toMatchObject({ fwdGrowthY2: null, fwdCAGR: null });
+  });
+});
+
+describe("the growth steps shown on the Logic tab", () => {
+  it.each([
+    ["a profit", { historicalGrowth: 20, fwdGrowthY1: 15, fwdGrowthY2: 12, dividendYield: 2 }, 17.5],
+    ["a loss", { ttmEPS: 0.5, forwardEPS: -1, historicalGrowth: 44, fwdGrowthY1: 23, fwdGrowthY2: null }, 44],
+  ])("end at the payback's own rate from %s", (_, over, histBlended) => {
+    const inp = make(10, 0, over);
+    expect(blendGrowth(inp).histBlended).toBe(histBlended);
+    expect(blendGrowth(inp).blended + inp.dividendYield).toBeCloseTo(run(inp).gr * 100, 10);
   });
 });

@@ -202,16 +202,17 @@ function netDebtPerShare(inp) {
 function twoYearRate(y1, y2) {
   return Math.sqrt(Math.max(0, 1 + y1) * Math.max(0, 1 + y2)) - 1;
 }
+function blendGrowth(inp) {
+  let usesPastGrowth = (inp.ttmEPS + inp.forwardEPS) / 2 <= 0, y1 = usesPastGrowth ? inp.historicalGrowth : inp.fwdGrowthY1, y2 = usesPastGrowth ? inp.historicalGrowth : inp.fwdGrowthY2 ?? y1, histBlended = (inp.historicalGrowth + y1) / 2, fwdCompound = twoYearRate(y1 / 100, y2 / 100) * 100;
+  return { usesPastGrowth, y1, y2, histBlended, fwdCompound, blended: (histBlended + fwdCompound) / 2 };
+}
 function calcTUP(inp, mode, targetPriceOverride) {
   let {
     marketCap,
     shares,
     ttmEPS,
     forwardEPS,
-    historicalGrowth,
     analystGrowth,
-    fwdGrowthY1,
-    fwdGrowthY2,
     revenuePerShare,
     targetMargin,
     inceptionGrowth,
@@ -226,13 +227,9 @@ function calcTUP(inp, mode, targetPriceOverride) {
   } = inp;
   if (!shares || shares <= 0) return null;
   let adjPrice = marketCap / shares + netDebtPerShare(inp), paybackTarget = targetPriceOverride != null && targetPriceOverride > 0 ? targetPriceOverride : adjPrice, epsBase, threshold, startYr, grY1, grY2, grTerminal, divBonus = (dividendYield || 0) / 100;
-  if (mode === "standard") {
-    epsBase = (ttmEPS + forwardEPS) / 2, threshold = 10, startYr = 1;
-    let histRate = historicalGrowth / 100, fwd1Rate = fwdGrowthY1 / 100, fwd2Rate = fwdGrowthY2 != null ? fwdGrowthY2 / 100 : fwd1Rate;
-    epsBase <= 0 && (fwd1Rate = histRate, fwd2Rate = histRate);
-    let histBlended = (histRate + fwd1Rate) / 2, fwdCompoundCAGR = twoYearRate(fwd1Rate, fwd2Rate);
-    grTerminal = (histBlended + fwdCompoundCAGR) / 2 + divBonus, grY1 = grTerminal, grY2 = grTerminal;
-  } else {
+  if (mode === "standard")
+    epsBase = (ttmEPS + forwardEPS) / 2, threshold = 10, startYr = 1, grTerminal = blendGrowth(inp).blended / 100 + divBonus, grY1 = grTerminal, grY2 = grTerminal;
+  else {
     epsBase = revenuePerShare * (targetMargin / 100), threshold = 8, startYr = Math.max(1, breakEvenYear || 1);
     let uniformGr = ((inceptionGrowth + analystGrowth) / 2 + (dividendYield || 0)) / 100;
     grY1 = uniformGr, grY2 = uniformGr, grTerminal = uniformGr;
@@ -275,6 +272,7 @@ function toInputState(data) {
     fwdGrowthY1: data.fwdGrowthY1,
     fwdGrowthY2: data.fwdGrowthY2,
     fwdCAGR: data.fwdCAGR,
+    fwdGrowthSource: data.fwdGrowthSource,
     revenuePerShare: data.revenuePerShare,
     targetMargin: data.targetMargin,
     inceptionGrowth: data.inceptionGrowth,
@@ -493,6 +491,10 @@ function forecastGrowths(current, next, after) {
   }
   return [forecastGrowth(next, current), forecastGrowth(after, next)];
 }
+function yearlyForecastGrowth(current, next, after) {
+  let end = after || next;
+  return current < 0 || end < 0 ? { rate: null, loss: !0 } : !current || !end ? { rate: null, loss: !1 } : { rate: holdGrowth((Math.pow(end / current, after ? 1 / 2 : 1) - 1) * 100), loss: !1 };
+}
 var _fxCache = /* @__PURE__ */ new Map();
 async function fetchPair(from, to) {
   let rate = (await fetchFMP(`quote?symbol=${from}${to}`).catch((e) => {
@@ -626,18 +628,16 @@ async function lookupTicker(ticker, log, { paybackOnly = !1, earnings } = {}) {
     let anchored = anchoredCAGR(maxIdx5);
     anchored ? avgHistGrowth5yr = anchored.rate : avgHistGrowth5yr = winsorizedMedianGrowth(maxIdx5);
   }
-  let epsT = epsOf(estFwd), epsTp1 = epsOf(estFwd2), epsTp2 = epsOf(estFwd3), analystGrowth = avgHistGrowth * 0.8, [estimatedG1, fwdGrowthY2] = epsT > 0 ? forecastGrowths(epsT, epsTp1, epsTp2) : [null, null];
+  let epsT = epsOf(estFwd), epsTp1 = epsOf(estFwd2), epsTp2 = epsOf(estFwd3), analystGrowth = avgHistGrowth * 0.8, fwdGrowthSource = "past", [estimatedG1, fwdGrowthY2] = epsT > 0 ? forecastGrowths(epsT, epsTp1, epsTp2) : [null, null];
   if (estimatedG1 != null)
-    analystGrowth = estimatedG1;
+    analystGrowth = estimatedG1, fwdGrowthSource = "earnings";
   else {
     let estRev = estFwd?.revenueAvg || 0, estRev2 = estFwd2?.revenueAvg || 0;
-    estRev2 > 0 && estRev > 0 ? analystGrowth = holdGrowth((estRev2 / estRev - 1) * 100) : estRev > 0 && latestRevenue > 0 && (analystGrowth = holdGrowth((estRev - latestRevenue) / latestRevenue * 100));
+    estRev2 > 0 && estRev > 0 ? (analystGrowth = holdGrowth((estRev2 / estRev - 1) * 100), fwdGrowthSource = "revenue") : estRev > 0 && latestRevenue > 0 && (analystGrowth = holdGrowth((estRev - latestRevenue) / latestRevenue * 100), fwdGrowthSource = "revenue");
   }
-  let fwdGrowthY1 = analystGrowth, fwdCAGRValue = null;
-  epsT > 0 && epsTp2 > 0 ? fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100 : epsT > 0 && epsTp1 > 0 && (fwdCAGRValue = (Math.sqrt(epsTp1 / epsT) - 1) * 100);
-  let fwdGrowthY1Bear = null, fwdGrowthY2Bear = null, fwdCAGRBear = null, fwdGrowthY1Bull = null, fwdGrowthY2Bull = null, fwdCAGRBull = null, epsTp1Bear = epsOfBear(estFwd2), epsTp2Bear = epsOfBear(estFwd3), epsTp1Bull = epsOfBull(estFwd2), epsTp2Bull = epsOfBull(estFwd3);
-  epsT > 0 && ([fwdGrowthY1Bear, fwdGrowthY2Bear] = forecastGrowths(epsT, epsTp1Bear, epsTp2Bear), epsTp2Bear > 0 ? fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100 : epsTp1Bear > 0 && (fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100), [fwdGrowthY1Bull, fwdGrowthY2Bull] = forecastGrowths(epsT, epsTp1Bull, epsTp2Bull), epsTp2Bull > 0 ? fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100 : epsTp1Bull > 0 && (fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100));
-  let inceptionGrowth = 30;
+  let fwdGrowthY1 = analystGrowth, { rate: fwdCAGRValue, loss: fwdLoss } = yearlyForecastGrowth(epsT, epsTp1, epsTp2), fwdGrowthY1Bear = null, fwdGrowthY2Bear = null, fwdGrowthY1Bull = null, fwdGrowthY2Bull = null, epsTp1Bear = epsOfBear(estFwd2), epsTp2Bear = epsOfBear(estFwd3), epsTp1Bull = epsOfBull(estFwd2), epsTp2Bull = epsOfBull(estFwd3);
+  epsT > 0 && ([fwdGrowthY1Bear, fwdGrowthY2Bear] = forecastGrowths(epsT, epsTp1Bear, epsTp2Bear), [fwdGrowthY1Bull, fwdGrowthY2Bull] = forecastGrowths(epsT, epsTp1Bull, epsTp2Bull));
+  let { rate: fwdCAGRBear, loss: fwdLossBear } = yearlyForecastGrowth(epsT, epsTp1Bear, epsTp2Bear), { rate: fwdCAGRBull, loss: fwdLossBull } = yearlyForecastGrowth(epsT, epsTp1Bull, epsTp2Bull), inceptionGrowth = 30;
   if (inc.length >= 3) {
     let oldest = inc[inc.length - 1]?.revenue, newest = inc[0]?.revenue;
     oldest != null && oldest > 0 && newest != null && newest > 0 && (inceptionGrowth = (Math.pow(newest / oldest, 1 / (inc.length - 1)) - 1) * 100);
@@ -685,12 +685,16 @@ async function lookupTicker(ticker, log, { paybackOnly = !1, earnings } = {}) {
     analystGrowth: parseFloat(analystGrowth.toFixed(2)),
     fwdGrowthY1: parseFloat(fwdGrowthY1.toFixed(2)),
     fwdGrowthY2: fwdGrowthY2 != null ? parseFloat(fwdGrowthY2.toFixed(2)) : null,
+    fwdGrowthSource,
+    fwdLoss,
     fwdCAGR: fwdCAGRValue != null ? parseFloat(fwdCAGRValue.toFixed(2)) : null,
     fwdGrowthY1Bear: fwdGrowthY1Bear != null ? parseFloat(fwdGrowthY1Bear.toFixed(2)) : null,
     fwdGrowthY2Bear: fwdGrowthY2Bear != null ? parseFloat(fwdGrowthY2Bear.toFixed(2)) : null,
+    fwdLossBear,
     fwdCAGRBear: fwdCAGRBear != null ? parseFloat(fwdCAGRBear.toFixed(2)) : null,
     fwdGrowthY1Bull: fwdGrowthY1Bull != null ? parseFloat(fwdGrowthY1Bull.toFixed(2)) : null,
     fwdGrowthY2Bull: fwdGrowthY2Bull != null ? parseFloat(fwdGrowthY2Bull.toFixed(2)) : null,
+    fwdLossBull,
     fwdCAGRBull: fwdCAGRBull != null ? parseFloat(fwdCAGRBull.toFixed(2)) : null,
     revenuePerShare: parseFloat(revenuePerShare.toFixed(4)),
     targetMargin: parseFloat(targetMargin.toFixed(1)),
