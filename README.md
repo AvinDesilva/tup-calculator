@@ -199,11 +199,11 @@ Analyst Growth = (EPS_T+1 − EPS_T) / EPS_T
 
 Where EPS_T is the current fiscal year estimate and EPS_T+1 is the next fiscal year estimate. Both come from the same analyst data source, ensuring a consistent accounting basis. A year counts as current until the company has reported it. Growth is held between −100% and +100% a year.
 
-**Revenue Fallback:** If analyst EPS estimates are unavailable, TUP falls back to analyst revenue estimates using the same CAGR formula. If no estimates are available at all, the analyst growth defaults to 80% of the historical CAGR.
+**Revenue Fallback:** If analyst EPS estimates are unavailable, or start from a loss, TUP falls back to analyst revenue estimates using the same CAGR formula. If no estimates are available at all, the analyst growth defaults to 80% of the historical CAGR. When the EPS base itself is a loss, historical growth is used throughout. The price graph draws no projection from forecasts that start or end in a loss.
 
 #### Forward Growth Components: Y1, Y2, and Terminal Rate
 
-When analyst estimates are available for multiple years, TUP derives three distinct forward growth rates that feed into the year-by-year payback table. This produces a more realistic trajectory than applying a single flat rate — growth typically decelerates as a company scales.
+When analyst estimates are available for multiple years, TUP derives two distinct forward growth rates that feed into the year-by-year payback table, and one for the price graph. This produces a more realistic trajectory than applying a single flat rate — growth typically decelerates as a company scales.
 
 **Y1 Growth** — `(EPS_T+1 / EPS_T) − 1`:
 Growth from the current fiscal year estimate to the next fiscal year estimate. Both values come from analyst consensus (same accounting basis), avoiding GAAP vs adjusted EPS mismatches that would inflate the rate.
@@ -211,8 +211,8 @@ Growth from the current fiscal year estimate to the next fiscal year estimate. B
 **Y2 Growth** — `(EPS_T+2 / EPS_T+1) − 1`:
 Growth from the next fiscal year to the year after. This often differs meaningfully from Y1 — a company accelerating out of a down cycle may show Y2 > Y1, while a maturing company typically shows Y2 < Y1.
 
-**Terminal Forward CAGR** — `(EPS_T+2 / EPS_T)^(1/3) − 1`:
-The annualized growth rate across all available estimate years. This smooths Y1 and Y2 into a single rate used for Year 3 onward, blended with historical growth, until the lifecycle fade model takes over.
+**Forward CAGR** — `(EPS_T+2 / EPS_T)^(1/2) − 1`:
+The yearly growth rate over the two forecast years. The price graph starts its projections from it.
 
 **Bear / Base / Bull Scenarios:** Analyst estimates include low, average, and high EPS projections. TUP precomputes all three scenarios at fetch time — the bear case uses `epsLow`, base uses `epsAvg`, and bull uses `epsHigh`. Toggling between them swaps the Y1, Y2, and CAGR values, which flows through the entire payback calculation automatically.
 

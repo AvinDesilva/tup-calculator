@@ -1,5 +1,5 @@
 import { useMoney } from "../../contexts/CurrencyContext.ts";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ComposedChart, Line, XAxis, YAxis, CartesianGrid,
   ReferenceLine, ResponsiveContainer, Tooltip,
@@ -9,6 +9,7 @@ import type { GrowthScenario } from "../../lib/types.ts";
 import type { PriceProjectionGraphProps } from "./PriceProjectionGraph.types.ts";
 import { COLORS, smaColor } from "./constants.ts";
 import { useChartData } from "./useChartData.ts";
+import { projectionNote, projectionRates } from "./projection.ts";
 import { ChartTooltip } from "./ChartTooltip.tsx";
 import { GraphLegend } from "./GraphLegend.tsx";
 import { ViewWindowToggle } from "./ViewWindowToggle.tsx";
@@ -25,6 +26,7 @@ type IntroPhase = "pending" | GrowthScenario | "done";
 function PriceProjectionGraphImpl({
   priceHistory,
   currentPrice,
+  forwardEPS,
   scenarioValues,
   growthScenario,
   result,
@@ -34,18 +36,21 @@ function PriceProjectionGraphImpl({
   lifecycleStage,
   dividendYield,
 }: PriceProjectionGraphProps) {
-  const { symbol } = useMoney();
+  const { symbol, money } = useMoney();
   const body = C.body;
   const mono = C.mono;
 
   const [viewYears, setViewYears] = useState<2 | 5 | 10>(2);
   const [showSma, setShowSma] = useState(true);
 
+  const rates = useMemo(() => projectionRates(scenarioValues, result), [scenarioValues, result]);
+  const missingNote = projectionNote(scenarioValues, rates, forwardEPS, money);
+  const hasProjection = rates.bear != null || rates.base != null || rates.bull != null;
+
   const { chartData, todayLabel, chartKey, yDomain } = useChartData(
     priceHistory,
     currentPrice,
-    scenarioValues,
-    result,
+    rates,
     viewYears,
     rollingDice,
     lifecycleStage,
@@ -168,7 +173,7 @@ function PriceProjectionGraphImpl({
             data={chartData}
             margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
             title="Price projection chart"
-            desc="Historical prices and bear, base, and bull scenario projections"
+            desc={hasProjection ? "Historical prices and bear, base, and bull scenario projections" : "Historical prices"}
           >
             <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
 
@@ -298,7 +303,7 @@ function PriceProjectionGraphImpl({
         return (
           <p className="sr-only">
             Current price {tickFmt(currentPrice)}.{" "}
-            {projYears}-year projections:{" "}
+            {hasProjection && <>{projYears}-year projections:{" "}</>}
             {last.bear != null && <>bear {tickFmt(last.bear)}, </>}
             {last.base != null && <>base {tickFmt(last.base)}, </>}
             {last.bull != null && <>bull {tickFmt(last.bull)}.</>}
@@ -306,7 +311,14 @@ function PriceProjectionGraphImpl({
         );
       })()}
 
+      {missingNote && (
+        <p style={{ fontSize: "11px", color: C.text2, fontFamily: body, lineHeight: 1.6, textAlign: "center", margin: "10px 0 0" }}>
+          {missingNote}
+        </p>
+      )}
+
       <GraphLegend
+        showScenarios={hasProjection}
         growthScenario={growthScenario}
         onScenarioChange={onScenarioChange}
         showSma={showSma}

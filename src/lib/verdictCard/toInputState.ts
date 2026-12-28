@@ -7,6 +7,7 @@ export function toInputState(data: TickerData): InputState {
     ttmEPS: data.ttmEPS, forwardEPS: data.forwardEPS,
     historicalGrowth: data.historicalGrowth5yr, analystGrowth: data.analystGrowth,
     fwdGrowthY1: data.fwdGrowthY1, fwdGrowthY2: data.fwdGrowthY2, fwdCAGR: data.fwdCAGR,
+    fwdGrowthSource: data.fwdGrowthSource,
     revenuePerShare: data.revenuePerShare, targetMargin: data.targetMargin,
     inceptionGrowth: data.inceptionGrowth, breakEvenYear: data.breakEvenYear,
     currentPrice: data.currentPrice, sma200: data.sma200,

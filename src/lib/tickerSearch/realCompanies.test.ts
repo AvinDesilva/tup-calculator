@@ -144,6 +144,22 @@ describe("incomplete or unusual data", () => {
     expect([data.fwdGrowthY1Bear, data.fwdGrowthY2Bear]).toEqual([25, -20]);
     expect([data.fwdGrowthY1Bull, data.fwdGrowthY2Bull]).toEqual([100, 12.5]);
   });
+  it("spreads two years of forecast growth over two years for the price graph", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 4, 3, 5), forecast(2027, 6, 5, 8), forecast(2028, 9, 4, 16)] }));
+    expect([data.fwdCAGRBear, data.fwdCAGR, data.fwdCAGRBull]).toEqual([0, 50, 100]);
+    expect((await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5)] }))).fwdCAGR).toBe(25);
+  });
+  it("gives no growth rate, and says revenue stands in, when this year is expected to be a loss", async () => {
+    const withRevenue = (year: number, eps: number, revenueAvg: number) => ({ ...forecast(year, eps), revenueAvg });
+    // Hims & Hers, December 2026
+    const data = await lookup(like({ estimates: [withRevenue(2026, -0.98, 100), withRevenue(2027, -0.1, 120), withRevenue(2028, 0.13, 150)] }));
+    expect(data).toMatchObject({ forwardEPS: -0.98, fwdGrowthY1: 20, fwdGrowthSource: "revenue", fwdCAGR: null, fwdLoss: true });
+    expect(Object.values(growthScenarios(data)).map(s => s.loss)).toEqual([true, true, true]);
+  });
+  it("marks only the cases that end in a loss", async () => {
+    const data = await lookup(like({ estimates: [forecast(2026, 4), forecast(2027, 5, -1, 6), forecast(2028, 6, -2, 9)] }));
+    expect(data).toMatchObject({ fwdGrowthSource: "earnings", fwdLossBear: true, fwdCAGRBear: null, fwdLoss: false, fwdLossBull: false, fwdCAGRBull: 50 });
+  });
   it("without forecasts, assumes 10% more earnings next year and 80% of past growth", async () => {
     const data = await lookup(like({ estimates: [] }));
     expect(data.forwardEPS).toBeCloseTo(data.ttmEPS * 1.1, 3);

@@ -12,6 +12,21 @@ export function twoYearRate(y1: number, y2: number): number {
   return Math.sqrt(Math.max(0, 1 + y1) * Math.max(0, 1 + y2)) - 1;
 }
 
+/** The steps from past and forecast growth to the one rate used, in % and without the dividend. */
+export function blendGrowth(inp: Pick<InputState, "ttmEPS" | "forwardEPS" | "historicalGrowth" | "fwdGrowthY1" | "fwdGrowthY2">) {
+  // Forecast growth says nothing useful about a loss, so past growth stands in for it
+  const usesPastGrowth = (inp.ttmEPS + inp.forwardEPS) / 2 <= 0;
+  const y1 = usesPastGrowth ? inp.historicalGrowth : inp.fwdGrowthY1;
+  const y2 = usesPastGrowth ? inp.historicalGrowth : inp.fwdGrowthY2 ?? y1;
+
+  // Historical Blended: anchor past CAGR with Y1 forward outlook
+  const histBlended = (inp.historicalGrowth + y1) / 2;
+  // Forward Compound CAGR: geometric mean of Y1 and Y2 rates
+  const fwdCompound = twoYearRate(y1 / 100, y2 / 100) * 100;
+
+  return { usesPastGrowth, y1, y2, histBlended, fwdCompound, blended: (histBlended + fwdCompound) / 2 };
+}
+
 /**
  * Core TUP (Time Until Payback) calculation engine.
  *
@@ -21,7 +36,7 @@ export function twoYearRate(y1: number, y2: number): number {
 export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: number): TUPResult | null {
   const {
     marketCap, shares, ttmEPS, forwardEPS,
-    historicalGrowth, analystGrowth, fwdGrowthY1, fwdGrowthY2,
+    analystGrowth,
     revenuePerShare, targetMargin,
     inceptionGrowth, breakEvenYear, currentPrice, sma200, dividendYield,
     operatingMargin, lifecycleStage, growthOverrides, decayMode,
@@ -43,23 +58,7 @@ export function calcTUP(inp: InputState, mode: Mode, targetPriceOverride?: numbe
     threshold = STD_THRESHOLD;
     startYr   = 1;
 
-    const histRate = historicalGrowth / 100;
-    let fwd1Rate   = fwdGrowthY1 / 100;
-    let fwd2Rate   = fwdGrowthY2 != null ? fwdGrowthY2 / 100 : fwd1Rate;
-
-    // Fallback: if baselineEPS <= 0, default all forward components to histCAGR
-    if (epsBase <= 0) {
-      fwd1Rate = histRate;
-      fwd2Rate = histRate;
-    }
-
-    // Historical Blended: anchor past CAGR with Y1 forward outlook
-    const histBlended = (histRate + fwd1Rate) / 2;
-
-    // Forward Compound CAGR: geometric mean of Y1 and Y2 rates
-    const fwdCompoundCAGR = twoYearRate(fwd1Rate, fwd2Rate);
-
-    grTerminal = (histBlended + fwdCompoundCAGR) / 2 + divBonus;
+    grTerminal = blendGrowth(inp).blended / 100 + divBonus;
     grY1 = grTerminal;
     grY2 = grTerminal;
   } else {

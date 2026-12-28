@@ -7,7 +7,7 @@ import type { FxRates } from "../currency.ts";
 import { ETFS, type EtfUniverse } from "./etf.ts";
 import { classifyLifecycle } from "../companyScorecard/lifecycle.ts";
 import type {
-  TickerData, HistoricalPricePoint, RollFilters, ExchangeFilter,
+  TickerData, ForecastSource, HistoricalPricePoint, RollFilters, ExchangeFilter,
   FMPProfile, FMPQuote, FMPBalanceSheet, FMPIncomeStatement,
   FMPEstimate, FMPDividend, FMPDividendHistory,
   FMPCashFlow, EpsGrowthPoint,
@@ -424,6 +424,17 @@ function forecastGrowths(current: number, next: number, after: number): [number 
   return [forecastGrowth(next, current), forecastGrowth(after, next)];
 }
 
+/**
+ * Forecast growth in % a year, over two years where there are forecasts for
+ * both. `loss` means the forecasts start or end in a loss, which has no rate.
+ */
+function yearlyForecastGrowth(current: number, next: number, after: number): { rate: number | null; loss: boolean } {
+  const end = after || next;
+  if (current < 0 || end < 0) return { rate: null, loss: true };
+  if (!current || !end) return { rate: null, loss: false };
+  return { rate: holdGrowth((Math.pow(end / current, after ? 1 / 2 : 1) - 1) * 100), loss: false };
+}
+
 export interface EarningsData {
   income: FMPIncomeStatement[];
   estimates: FMPEstimate[];
@@ -816,41 +827,35 @@ export async function lookupTicker(
   const epsTp2       = epsOf(estFwd3);    // EPS_T+2 (year after)
 
   let analystGrowth  = avgHistGrowth * 0.8;
+  let fwdGrowthSource: ForecastSource = "past";
   const [estimatedG1, fwdGrowthY2] = epsT > 0 ? forecastGrowths(epsT, epsTp1, epsTp2) : [null, null];
   if (estimatedG1 != null) {
     analystGrowth = estimatedG1;
+    fwdGrowthSource = "earnings";
   } else {
-    // Revenue fallback when EPS estimates unavailable
+    // Revenue fallback when EPS estimates are missing or start from a loss
     const estRev  = (estFwd?.revenueAvg  || 0);
     const estRev2 = (estFwd2?.revenueAvg || 0);
     if (estRev2 > 0 && estRev > 0) {
       analystGrowth = holdGrowth(((estRev2 / estRev) - 1) * 100);
+      fwdGrowthSource = "revenue";
     } else if (estRev > 0 && latestRevenue > 0) {
       analystGrowth = holdGrowth(((estRev - latestRevenue) / latestRevenue) * 100);
+      fwdGrowthSource = "revenue";
     }
   }
 
   // ── Forward growth components for variable rate sequence ─────────────────
   const fwdGrowthY1 = analystGrowth; // G1: (EPS_T+1 / EPS_T) - 1
-  let fwdCAGRValue: number | null = null;
-
-  // Terminal CAGR: annualized growth from EPS_T to EPS_T+2 (3-year span)
-  if (epsT > 0 && epsTp2 > 0) {
-    fwdCAGRValue = (Math.pow(epsTp2 / epsT, 1 / 3) - 1) * 100;
-  } else if (epsT > 0 && epsTp1 > 0) {
-    // 2-year span fallback
-    fwdCAGRValue = (Math.sqrt(epsTp1 / epsT) - 1) * 100;
-  }
+  const { rate: fwdCAGRValue, loss: fwdLoss } = yearlyForecastGrowth(epsT, epsTp1, epsTp2);
 
   // ── Bear / Bull forward growth scenarios ────────────────────────────────
   // Use base-case EPS_T (epsAvg) as denominator for all scenarios so that
   // bear < base < bull is always maintained. Only future estimates vary.
   let fwdGrowthY1Bear: number | null = null;
   let fwdGrowthY2Bear: number | null = null;
-  let fwdCAGRBear: number | null = null;
   let fwdGrowthY1Bull: number | null = null;
   let fwdGrowthY2Bull: number | null = null;
-  let fwdCAGRBull: number | null = null;
 
   const epsTp1Bear  = epsOfBear(estFwd2);
   const epsTp2Bear  = epsOfBear(estFwd3);
@@ -860,14 +865,13 @@ export async function lookupTicker(
   if (epsT > 0) {
     // Bear: G1 = (epsLow_T+1 / epsAvg_T) - 1
     [fwdGrowthY1Bear, fwdGrowthY2Bear] = forecastGrowths(epsT, epsTp1Bear, epsTp2Bear);
-    if (epsTp2Bear > 0) fwdCAGRBear = (Math.pow(epsTp2Bear / epsT, 1 / 3) - 1) * 100;
-    else if (epsTp1Bear > 0) fwdCAGRBear = (Math.sqrt(epsTp1Bear / epsT) - 1) * 100;
 
     // Bull: G1 = (epsHigh_T+1 / epsAvg_T) - 1
     [fwdGrowthY1Bull, fwdGrowthY2Bull] = forecastGrowths(epsT, epsTp1Bull, epsTp2Bull);
-    if (epsTp2Bull > 0) fwdCAGRBull = (Math.pow(epsTp2Bull / epsT, 1 / 3) - 1) * 100;
-    else if (epsTp1Bull > 0) fwdCAGRBull = (Math.sqrt(epsTp1Bull / epsT) - 1) * 100;
   }
+
+  const { rate: fwdCAGRBear, loss: fwdLossBear } = yearlyForecastGrowth(epsT, epsTp1Bear, epsTp2Bear);
+  const { rate: fwdCAGRBull, loss: fwdLossBull } = yearlyForecastGrowth(epsT, epsTp1Bull, epsTp2Bull);
 
   // ── Inception growth — revenue CAGR across all available years ───────────
   let inceptionGrowth = 30;
@@ -1005,12 +1009,16 @@ export async function lookupTicker(
     analystGrowth: parseFloat(analystGrowth.toFixed(2)),
     fwdGrowthY1: parseFloat(fwdGrowthY1.toFixed(2)),
     fwdGrowthY2: fwdGrowthY2 != null ? parseFloat(fwdGrowthY2.toFixed(2)) : null,
+    fwdGrowthSource,
+    fwdLoss,
     fwdCAGR: fwdCAGRValue != null ? parseFloat(fwdCAGRValue.toFixed(2)) : null,
     fwdGrowthY1Bear: fwdGrowthY1Bear != null ? parseFloat(fwdGrowthY1Bear.toFixed(2)) : null,
     fwdGrowthY2Bear: fwdGrowthY2Bear != null ? parseFloat(fwdGrowthY2Bear.toFixed(2)) : null,
+    fwdLossBear,
     fwdCAGRBear: fwdCAGRBear != null ? parseFloat(fwdCAGRBear.toFixed(2)) : null,
     fwdGrowthY1Bull: fwdGrowthY1Bull != null ? parseFloat(fwdGrowthY1Bull.toFixed(2)) : null,
     fwdGrowthY2Bull: fwdGrowthY2Bull != null ? parseFloat(fwdGrowthY2Bull.toFixed(2)) : null,
+    fwdLossBull,
     fwdCAGRBull: fwdCAGRBull != null ? parseFloat(fwdCAGRBull.toFixed(2)) : null,
     revenuePerShare: parseFloat(revenuePerShare.toFixed(4)),
     targetMargin: parseFloat(targetMargin.toFixed(1)),
