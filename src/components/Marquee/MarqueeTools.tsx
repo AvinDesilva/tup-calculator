@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Ref } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "../../contexts/useAuth.ts";
+import { useCoinScore } from "../../hooks/useCoinScore.ts";
 import { PixelIcon } from "../Machine";
 
 interface MarqueeToolsProps {
@@ -78,10 +79,12 @@ function Account({ onSignIn, onWatchlist }: Pick<MarqueeToolsProps, "onSignIn" |
 }
 
 function AccountMenu({ ref, top, name, onWatchlist, onSignOut }: { ref: Ref<HTMLDivElement>; top: number; name: string; onWatchlist: () => void; onSignOut: () => void }) {
+  const score = useCoinScore();
   // Outside the marquee, whose stepped corners cut off what hangs out of it
   return createPortal(
     <div ref={ref} className="drop" style={{ position: "fixed", top: top + 6, right: 10, width: 220 }}>
       <div className="drop-row" style={{ color: "var(--text2)", cursor: "default" }}><span className="drop-name">{name}</span></div>
+      <div className="drop-row" style={{ cursor: "default" }}><PixelIcon name="coin" color="var(--amber)" />Score {score.toLocaleString("en-US")}</div>
       <button type="button" className="drop-row" onClick={onWatchlist}><PixelIcon name="star" />Watchlist</button>
       <button type="button" className="drop-row" onClick={onSignOut}><PixelIcon name="key" />Sign out</button>
     </div>,

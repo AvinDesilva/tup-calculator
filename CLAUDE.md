@@ -118,6 +118,10 @@ The page itself never scrolls. Content is split into channels (`Screen` pages), 
 
 The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
 
+While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.
+
+Deploying `dev` also installs `server/nginx.conf`, which is production's: a change to that file is live on both as soon as it reaches `dev`.
+
 `App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). When a company is found, `useReveal` brings it up in stages (reels, name and verdict, payout, glass and buttons); a tap or key skips to the end. `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
 
 ### Styling

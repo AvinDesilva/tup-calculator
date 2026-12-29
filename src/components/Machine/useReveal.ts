@@ -27,7 +27,12 @@ export function useReveal(landed: boolean, hasPayoutGlass: boolean): RevealStage
     const next: RevealStage = stage === "landing" ? (hasPayoutGlass ? "payout" : "glass") : stage === "payout" ? "glass" : "done";
     const timer = setTimeout(() => setStage(next), LAST_MS[stage]);
     // Touching the machine brings up the rest at once
-    const skip = () => setStage("done");
+    const skip = (e: Event) => {
+      // Playing the coin game to the last moment isn't asking for it to end
+      if (e.target instanceof Element && e.target.closest(".coin-drop")) return;
+      if (e instanceof KeyboardEvent && (e.key === "ArrowLeft" || e.key === "ArrowRight")) return;
+      setStage("done");
+    };
     window.addEventListener("pointerdown", skip);
     window.addEventListener("keydown", skip);
     return () => {
