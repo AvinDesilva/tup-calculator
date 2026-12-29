@@ -39,6 +39,8 @@ export interface Game {
   time: number;
   /** Stacks filled since the reels started turning. */
   filled: number;
+  /** Played for its own sake, with no spin on: every stack pays the same, or the bonus would never stop growing. */
+  free: boolean;
 }
 
 const isStacks = (value: unknown): value is number[] =>
@@ -50,7 +52,7 @@ export function newGame(stacks?: unknown): Game {
     stacks: isStacks(stacks) ? [...stacks] : [2, 1, 3, 2, 4, 3, 5],
     sinking: Array(COLUMNS).fill(0),
     pegs: [], drops: [], sparks: [], payouts: [],
-    chute: 0, aim: null, sinceCoin: 0, time: 0, filled: 0,
+    chute: 0, aim: null, sinceCoin: 0, time: 0, filled: 0, free: false,
   };
 }
 
@@ -70,10 +72,10 @@ export function resize(game: Game, width: number, height: number) {
   }
 }
 
-/** The reels start turning again: the bonus for several stacks starts over. */
-export function startSpin(game: Game) {
+/** The reels start turning again, or stop mattering: the bonus for several stacks starts over. */
+export function startSpin(game: Game, free = false) {
   game.filled = 0;
-  game.aim = null;
+  game.free = free;
 }
 
 export const columnAt = (game: Game, x: number) => Math.max(0, Math.min(COLUMNS - 1, Math.floor((x / game.width) * COLUMNS)));
@@ -89,7 +91,7 @@ function land(game: Game, column: number, coins: number, random: () => number): 
   game.stacks[column] = 0;
   game.sinking[column] = 1;
   game.filled++;
-  const points = STACK_PAYS * game.filled;
+  const points = STACK_PAYS * (game.free ? 1 : game.filled);
   game.payouts.push({ column, points, life: 1 });
   for (let n = 0; n < 14; n++) {
     game.sparks.push({ x: middleOf(game, column) + (random() - 0.5) * 18, y: game.height - random() * FULL * game.coin, life: 0.6 + random() * 0.6 });

@@ -59,6 +59,8 @@ export default function App() {
   const [priceMode, setPriceMode] = useState<PriceMode>("adj");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
   const [tuning, setTuning] = useState(false);
+  /** The coin game was asked for: it stays on the glass until its key or the lever ends it. */
+  const [playing, setPlaying] = useState(false);
   const [pageOf, setPageOf] = useState<Partial<Record<Tab, string>>>({});
   const [payoutPage, setPayoutPage] = useState("payout");
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
@@ -73,7 +75,7 @@ export default function App() {
     if (!tuning) return;
     const timer = setTimeout(() => setTuning(false), 320);
     return () => clearTimeout(timer);
-  }, [tuning, activeTab]);
+  }, [tuning, activeTab, playing]);
 
   // Load watchlist when authenticated
   const refreshWatchlist = useCallback(() => {
@@ -127,6 +129,7 @@ export default function App() {
 
   const handleFetch = (sym?: string) => {
     setView("play");
+    setPlaying(false);
     setPriceMode("adj");
     setActiveTab("analysis");
     setPageOf({});
@@ -137,6 +140,7 @@ export default function App() {
   const playTicker = (sym: string) => { setTicker(sym); handleFetch(sym); };
 
   const startRoll = (roll: () => Promise<void>) => {
+    setPlaying(false);
     setPriceMode("adj");
     setIsFilterOpen(false);
     setPaytableOpen(false);
@@ -184,11 +188,22 @@ export default function App() {
 
   const openWatchlist = () => isAuthenticated ? openView("watchlist") : openSignIn();
 
+  const ticketUp = diceStatus != null && (diceStatus.kind === "paused" || diceStatus.kind === "exhausted" || diceStatus.kind === "empty");
+  const toggleGame = () => {
+    const on = !(playing && view === "play");
+    setPlaying(on);
+    setTuning(true);
+    if (!on) return;
+    setView("play");
+    setIsFilterOpen(false);
+    if (ticketUp) cancelDice();
+  };
+
   const marquee = (middle: React.ReactNode) => (
     <>
-      <button type="button" className="brand" onClick={() => { resetSearch(); setView("play"); }} aria-label="TUP Calculator, back to the start">TUP</button>
+      <button type="button" className="brand" onClick={() => { resetSearch(); setPlaying(false); setView("play"); }} aria-label="TUP Calculator, back to the start">TUP</button>
       {middle}
-      <MarqueeTools onShowGuide={() => openView("guide")} onShowManual={() => openView("manual")} onSignIn={openSignIn} onWatchlist={openWatchlist} />
+      <MarqueeTools playing={playing && view === "play"} onToggleGame={toggleGame} onShowGuide={() => openView("guide")} onShowManual={() => openView("manual")} onSignIn={openSignIn} onWatchlist={openWatchlist} />
     </>
   );
   const sign = (text: string) => marquee(<span className="brand-long">{text}</span>);
@@ -238,7 +253,7 @@ export default function App() {
     // Slides over whatever the glass was showing
     const sheet = isFilterOpen ? (
       <DiceFilterBar activeFilters={rollFilters} onApply={setRollFilters} onReset={() => setRollFilters(NO_FILTERS)} onClose={() => setIsFilterOpen(false)} />
-    ) : diceStatus && (diceStatus.kind === "paused" || diceStatus.kind === "exhausted" || diceStatus.kind === "empty") ? (
+    ) : ticketUp ? (
       <RollTicket
         status={diceStatus}
         ranges={rollFilters.tupRange}
@@ -249,25 +264,26 @@ export default function App() {
       />
     ) : null;
 
-    const coins = <Glass label="Looking for a stock" fill><CoinDrop caption={loading ? fetchLog[fetchLog.length - 1] : undefined} /></Glass>;
+    const coins = <Glass label={spinning ? "Looking for a stock" : "Coin game"} fill><CoinDrop caption={loading ? fetchLog[fetchLog.length - 1] : undefined} free={playing && !spinning} /></Glass>;
 
     if (!hasSearched) {
       const search = <Home ticker={ticker} onTickerChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} />;
       const paytable = <Glass label="Paytable"><Paytable /></Glass>;
-      const paytableShown = !sheet && (!single || paytableOpen);
+      const paytableShown = !sheet && !playing && (!single || paytableOpen);
       return (
         <Machine
           {...machine}
           lever={lever}
           busy={rollingDice}
+          tuning={tuning}
           plates={[progressPlate, errorPlate].filter(Boolean).length}
           marquee={sign("Time until payback")}
           main={<>{heading}{reels}{progressPlate}{errorPlate}{!single && search}</>}
-          wing={sheet ?? (spinning ? coins : paytableShown ? paytable : search)}
+          wing={sheet ?? (spinning || playing ? coins : paytableShown ? paytable : search)}
           deck={
             <Deck label="Machine" buttons={[
               { id: "odds", label: "Odds", icon: "filter", pressed: isFilterOpen, onPress: () => setIsFilterOpen(o => !o) },
-              { id: "pays", label: "Pays", icon: "coin", pressed: paytableShown, onPress: () => { setPaytableOpen(o => sheet ? true : !o); setIsFilterOpen(false); if (sheet) cancelDice(); } },
+              { id: "pays", label: "Pays", icon: "coin", pressed: paytableShown, onPress: () => { setPaytableOpen(o => sheet || playing ? true : !o); setPlaying(false); setIsFilterOpen(false); if (sheet) cancelDice(); } },
               rollingDice
                 ? { id: "pull", label: "Stop", icon: "close", tone: "hot", onPress: cancelDice }
                 : { id: "pull", label: "Pull", icon: "cherry", tone: "hot", onPress: () => startRoll(rollDice) },
@@ -340,7 +356,7 @@ export default function App() {
             {!single && (!landed || reveal === "landing") && <Glass label="Paytable"><Paytable /></Glass>}
           </>
         }
-        wing={sheet ?? (shown ? (
+        wing={sheet ?? (playing ? coins : shown ? (
           <Suspense fallback={dark}><ResultScreen
             data={data}
             result={shown}
@@ -359,8 +375,8 @@ export default function App() {
             id: t.id, label: t.label, icon: t.id,
             // Lit through a spin too: a press then picks the page the next stock opens on
             disabled: !spinning && !landed,
-            pressed: (spinning || landed != null) && !sheet && activeTab === t.id,
-            onPress: () => { if (shown && (sheet || activeTab !== t.id)) setTuning(true); setActiveTab(t.id); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
+            pressed: (spinning || landed != null) && !sheet && !playing && activeTab === t.id,
+            onPress: () => { if (shown && (sheet || playing || activeTab !== t.id)) setTuning(true); setActiveTab(t.id); setPlaying(false); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
           }))} />
         }
       />

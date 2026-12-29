@@ -120,7 +120,7 @@ The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark 
 
 The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
 
-While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.
+While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. The gamepad key in the marquee leaves the game on the glass (`playing`) until that key, a deck button or the lever ends it; without a spin on, every stack pays the same. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.
 
 Deploying `dev` also installs `server/nginx.conf`, which is production's: a change to that file is live on both as soon as it reaches `dev`.
 

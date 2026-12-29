@@ -27,6 +27,13 @@ describe("coin game", () => {
     expect(play(game, 1)).toBe(STACK_PAYS * 2);
   });
 
+  it("pays the same for every stack when played without a spin", () => {
+    const game = onGlass(Array(COLUMNS).fill(0));
+    startSpin(game, true);
+    expect(play(game, 30)).toBe(STACK_PAYS * game.filled);
+    expect(game.filled).toBeGreaterThan(3);
+  });
+
   it("starts the bonus over with a new spin but keeps the stacks and the coins in the air", () => {
     const game = onGlass();
     play(game, 2);

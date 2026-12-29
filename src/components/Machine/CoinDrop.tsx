@@ -10,6 +10,7 @@ const GOLD = ["#6b430c", "#b9791a", "#ffb52e", "#ffe2a0"];
 const PEG = ["#3a3129", "#8a7a63"];
 /** Prizes that drop among the coins, in their verdict colours. Each counts as three coins. */
 const PRIZES: [IconName, string][] = [["gem", C.good], ["cherry", C.accentAlt], ["bell", C.warn], ["lemon", C.bad]];
+const KEEP_MS = 15_000;
 const KEY_STEP = 0.12; // share of the glass an arrow key moves the chute
 
 // One game for the whole visit, so each spin goes on where the last one stopped
@@ -94,7 +95,7 @@ function runCoinGame(canvas: HTMLCanvasElement, still: boolean) {
     }
   };
 
-  startSpin(game);
+  game.aim = null;
   layout();
   paint();
   const observer = new ResizeObserver(() => { layout(); paint(); });
@@ -111,6 +112,10 @@ function runCoinGame(canvas: HTMLCanvasElement, still: boolean) {
     e.preventDefault();
     game.aim = Math.max(0, Math.min(game.width, (game.aim ?? game.chute) + way * KEY_STEP * game.width));
   };
+
+  // A long game shouldn't be lost with the tab
+  const keep = () => { keepStacks(game.stacks); save(); };
+  const keeping = setInterval(keep, KEEP_MS);
 
   let frame = 0, last = performance.now(), owed = 0;
   const tick = (now: number) => {
@@ -133,21 +138,24 @@ function runCoinGame(canvas: HTMLCanvasElement, still: boolean) {
   }
   return () => {
     cancelAnimationFrame(frame);
+    clearInterval(keeping);
     observer.disconnect();
     window.removeEventListener("keydown", onKey);
     canvas.removeEventListener("pointerdown", aimAt);
     canvas.removeEventListener("pointermove", aimAt);
-    keepStacks(game.stacks);
-    save();
+    keep();
   };
 }
 
-/** The game on the glass while the reels turn: aim the chute and fill the
- *  stacks. The plate under the reels says how the search itself is going. */
-export function CoinDrop({ caption }: { caption?: string }) {
+/** The game on the glass while the reels turn, or for as long as someone likes
+ *  (`free`): aim the chute and fill the stacks. */
+export function CoinDrop({ caption, free = false }: { caption?: string; free?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const score = useCoinScore();
-  useEffect(() => canvas.current ? runCoinGame(canvas.current, window.matchMedia("(prefers-reduced-motion: reduce)").matches) : undefined, []);
+  // Someone who asked for the game wants it to move
+  const still = !free && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  useEffect(() => startSpin(game, free), [free]);
+  useEffect(() => canvas.current ? runCoinGame(canvas.current, still) : undefined, [still]);
   return (
     <div className="coin-drop">
       <canvas ref={canvas} role="img" aria-label="Coin game. Aim the chute with the left and right arrow keys: every full stack of coins adds to your score." />
