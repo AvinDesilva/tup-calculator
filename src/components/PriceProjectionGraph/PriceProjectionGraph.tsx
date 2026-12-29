@@ -1,27 +1,30 @@
 import { useMoney } from "../../contexts/CurrencyContext.ts";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useMemo, useState } from "react";
 import {
   ComposedChart, Line, XAxis, YAxis, CartesianGrid,
-  ReferenceLine, ResponsiveContainer, Tooltip,
+  ResponsiveContainer, Tooltip,
 } from "recharts";
 import { C } from "../../lib/theme.ts";
-import type { GrowthScenario } from "../../lib/types.ts";
 import type { PriceProjectionGraphProps } from "./PriceProjectionGraph.types.ts";
-import { COLORS, smaColor } from "./constants.ts";
+import { COLORS } from "./constants.ts";
 import { useChartData } from "./useChartData.ts";
 import { projectionNote, projectionRates } from "./projection.ts";
+import { Traces } from "./Traces.tsx";
 import { ChartTooltip } from "./ChartTooltip.tsx";
 import { GraphLegend } from "./GraphLegend.tsx";
 import { ViewWindowToggle } from "./ViewWindowToggle.tsx";
 
-// ─── Intro phase ────────────────────────────────────────────────────────────
-// Controls both which projection lines are mounted and which button is lit.
-// 'pending'  → no projection lines visible yet
-// 'bear'     → bear line mounted + bear button lit
-// 'bull'     → bear + bull mounted + bull button lit
-// 'base'     → all mounted + base button lit
-// 'done'     → all mounted + no button override (growthScenario wins)
-type IntroPhase = "pending" | GrowthScenario | "done";
+/** The point under the finger, lit like the one that draws the lines. */
+function Spark({ cx, cy, color }: { cx?: number; cy?: number; color: string }) {
+  if (cx == null || cy == null) return null;
+  return (
+    <g className="traces">
+      <circle cx={cx} cy={cy} r={11} fill={color} opacity={0.18} />
+      <circle cx={cx} cy={cy} r={7} fill={color} opacity={0.45} />
+      <circle cx={cx} cy={cy} r={3} fill="#fffbea" />
+    </g>
+  );
+}
 
 function PriceProjectionGraphImpl({
   priceHistory,
@@ -44,7 +47,7 @@ function PriceProjectionGraphImpl({
   const missingNote = projectionNote(scenarioValues, rates, forwardEPS, money);
   const hasProjection = rates.bear != null || rates.base != null || rates.bull != null;
 
-  const { chartData, todayLabel, chartKey, yDomain } = useChartData(
+  const { chartData, chartKey, yDomain } = useChartData(
     priceHistory,
     currentPrice,
     rates,
@@ -54,87 +57,10 @@ function PriceProjectionGraphImpl({
     dividendYield,
   );
 
-  // ─── Intro animation state ────────────────────────────────────────────────
-  // introState (keyed by chartKey) controls which projection lines are mounted.
-  // introScenario is independent: it changes ~200ms earlier so the button crossfade
-  // overlaps with the end of each line's draw, not the beginning of the next.
-  const [introState, setIntroState] = useState<{ key: string | null; phase: IntroPhase }>(
-    { key: null, phase: "done" },
-  );
-  const introPhase: IntroPhase = introState.key === chartKey ? introState.phase : "pending";
-  const [introScenario, setIntroScenario] = useState<GrowthScenario | null>(null);
-
-  // Track which chartKey the SMA has already animated for; drives smaAnimActive.
-  const [smaAnimatedKey, setSmaAnimatedKey] = useState<string | null>(null);
-  const smaAnimActive = smaAnimatedKey !== chartKey;
-
-  const introActiveRef = useRef(false);
-
-  // ─── rAF loop — same pattern as useLifecycleAnimation ────────────────────
-  // Two independent time tracks from the same start reference.
-  // Each projection line draws for 400ms with a 350ms pause between them.
-  //
-  // Line-mount track (introState):
-  //   0–900ms    → pending  (historical line animating)
-  //   900–1650   → bear     (draws 400ms, pause 350ms)
-  //   1650–2400  → bull     (draws 400ms, pause 350ms)
-  //   2400–2800  → base     (draws 400ms)
-  //   2800+      → done
-  //
-  // Button track (introScenario) — stays lit through the pause, crossfades only
-  // when the next line mounts (aligns with line-mount track):
-  //   900–1650   → "bear"   (lit during draw + pause)
-  //   1650–2400  → "bull"
-  //   2400–2800  → "base"
-  //   2800+      → null
-  useEffect(() => {
-    introActiveRef.current = true;
-    let rafId: number;
-    const start = performance.now();
-    let curLine: IntroPhase = "pending";
-    let curBtn: GrowthScenario | null = null;
-
-    const tick = (now: number) => {
-      if (!introActiveRef.current) return;
-      const elapsed = now - start;
-
-      const nextLine: IntroPhase =
-        elapsed < 900  ? "pending" :
-        elapsed < 1650 ? "bear"    :
-        elapsed < 2400 ? "bull"    :
-        elapsed < 2800 ? "base"    :
-        "done";
-
-      const nextBtn: GrowthScenario | null =
-        elapsed >= 900  && elapsed < 1650 ? "bear" :
-        elapsed >= 1650 && elapsed < 2400 ? "bull" :
-        elapsed >= 2400 && elapsed < 2800 ? "base" :
-        null;
-
-      if (nextLine !== curLine) { curLine = nextLine; setIntroState({ key: chartKey, phase: nextLine }); }
-      if (nextBtn  !== curBtn)  { curBtn  = nextBtn;  setIntroScenario(nextBtn); }
-
-      if (elapsed < 2800) rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      introActiveRef.current = false;
-      cancelAnimationFrame(rafId);
-    };
-  }, [chartKey]);
-
-  const onSmaAnimEnd = useCallback(() => { setSmaAnimatedKey(chartKey); }, [chartKey]);
-
-  // Scenario line styles — active: full opacity + thicker, inactive: dimmed.
-  // During intro, uses introScenario so the currently-drawing line is always prominent.
-  const lineStyle = (s: GrowthScenario): { strokeOpacity: number; strokeWidth: number } => {
-    const effective = introScenario ?? growthScenario;
-    return {
-      strokeOpacity: effective === s ? 1 : 0.45,
-      strokeWidth:   effective === s ? 4 : 2,
-    };
-  };
+  // A new company or another time window is drawn afresh; touching the graph finishes it
+  const sweepKey = `${chartKey} ${viewYears}`;
+  const [skipped, setSkipped] = useState<string | null>(null);
+  const finish = () => setSkipped(sweepKey);
 
   const tickFmt = useCallback(
     (v: number) => `${symbol}${v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(v < 10 ? 2 : 0)}`,
@@ -153,12 +79,8 @@ function PriceProjectionGraphImpl({
     );
   }
 
-  const showBear = introPhase !== "pending";
-  const showBull = introPhase === "bull" || introPhase === "base" || introPhase === "done";
-  const showBase = introPhase === "base"  || introPhase === "done";
-
   return (
-    <div className="graph">
+    <div className="graph" onPointerDown={finish}>
       <ViewWindowToggle viewYears={viewYears} setViewYears={setViewYears} />
 
       <div className="chart">
@@ -166,25 +88,24 @@ function PriceProjectionGraphImpl({
           <ComposedChart
             key={chartKey}
             data={chartData}
-            margin={{ top: 4, right: 0, bottom: 0, left: 0 }}
+            margin={{ top: 8, right: 14, bottom: 0, left: 0 }}
             title="Price projection chart"
             desc={hasProjection ? "Historical prices and bear, base, and bull scenario projections" : "Historical prices"}
           >
-            <CartesianGrid stroke={C.borderWeak} strokeDasharray="3 6" vertical={false} />
+            <CartesianGrid stroke={C.borderWeak} vertical={false} />
 
             <XAxis
               dataKey="label"
               tick={{ fill: C.text2, fontSize: 16, fontFamily: C.mono }}
               tickLine={false}
-              axisLine={false}
+              axisLine={{ stroke: C.text3, strokeWidth: 2 }}
               interval="preserveStart"
               minTickGap={28}
             />
             <YAxis
-              orientation="right"
               tick={{ fill: C.text2, fontSize: 16, fontFamily: C.mono }}
               tickLine={false}
-              axisLine={false}
+              axisLine={{ stroke: C.text3, strokeWidth: 2 }}
               tickFormatter={tickFmt}
               width={52}
               domain={yDomain}
@@ -192,103 +113,24 @@ function PriceProjectionGraphImpl({
 
             <Tooltip
               content={tooltipContent}
-              cursor={{ stroke: C.border, strokeWidth: 3 }}
+              cursor={{ stroke: C.text2, strokeOpacity: 0.6, strokeWidth: 1.5 }}
             />
 
-            {/* Vertical marker at today */}
-            <ReferenceLine
-              x={todayLabel}
-              stroke={C.text3}
-              strokeDasharray="3 6"
-              strokeWidth={3}
-            />
+            <Traces data={chartData} chosen={growthScenario} showSma={showSma} sweepKey={sweepKey} skip={skipped === sweepKey} />
 
-            {/* 200-day SMA */}
-            <Line
-              type="linear"
-              dataKey="sma"
-              stroke={smaColor}
-              strokeOpacity={0.7}
-              strokeWidth={2}
-              dot={false}
-              activeDot={false}
-              connectNulls={false}
-              isAnimationActive={smaAnimActive}
-              animationBegin={1700}
-              animationDuration={400}
-              animationEasing="ease-out"
-              onAnimationEnd={onSmaAnimEnd}
-              hide={!showSma}
-            />
-
-            {/* Historical — gold solid */}
-            <Line
-              type="linear"
-              dataKey="historical"
-              stroke={C.accent}
-              strokeWidth={3}
-              dot={false}
-              activeDot={{ r: 5, fill: C.accent, strokeWidth: 0 }}
-              connectNulls={false}
-              isAnimationActive={true}
-              animationBegin={0}
-              animationDuration={800}
-              animationEasing="ease-out"
-            />
-
-            {/* Bear — mounts at t≈900ms; draws immediately with animationBegin=0 */}
-            {showBear && (
+            {/* Unseen: they give the tooltip its figures and the spark under the finger */}
+            {(["sma", "historical", "bear", "bull", "base"] as const).map(key => (
               <Line
+                key={key}
                 type="linear"
-                dataKey="bear"
-                stroke={COLORS.bear}
-                strokeDasharray="9 6"
+                dataKey={key}
+                stroke="none"
                 dot={false}
-                activeDot={{ r: 5, fill: COLORS.bear, strokeWidth: 0 }}
-                connectNulls={false}
-                isAnimationActive={true}
-                animationBegin={0}
-                animationDuration={400}
-                animationEasing="ease-out"
-                {...lineStyle("bear")}
+                activeDot={key === "sma" ? false : <Spark color={COLORS[key]} />}
+                isAnimationActive={false}
+                hide={key === "sma" && !showSma}
               />
-            )}
-
-            {/* Bull — mounts at t≈1500ms */}
-            {showBull && (
-              <Line
-                type="linear"
-                dataKey="bull"
-                stroke={COLORS.bull}
-                strokeDasharray="9 6"
-                dot={false}
-                activeDot={{ r: 5, fill: COLORS.bull, strokeWidth: 0 }}
-                connectNulls={false}
-                isAnimationActive={true}
-                animationBegin={0}
-                animationDuration={400}
-                animationEasing="ease-out"
-                {...lineStyle("bull")}
-              />
-            )}
-
-            {/* Base — mounts at t≈2100ms */}
-            {showBase && (
-              <Line
-                type="linear"
-                dataKey="base"
-                stroke={COLORS.base}
-                strokeDasharray="9 6"
-                dot={false}
-                activeDot={{ r: 5, fill: COLORS.base, strokeWidth: 0 }}
-                connectNulls={false}
-                isAnimationActive={true}
-                animationBegin={0}
-                animationDuration={400}
-                animationEasing="ease-out"
-                {...lineStyle("base")}
-              />
-            )}
+            ))}
           </ComposedChart>
         </ResponsiveContainer>
       </div>
@@ -320,13 +162,6 @@ function PriceProjectionGraphImpl({
         showSma={showSma}
         setShowSma={setShowSma}
         sma200={sma200}
-        introScenario={introScenario}
-        introPending={introPhase === "pending"}
-        onIntroCancel={() => {
-          introActiveRef.current = false;
-          setIntroState({ key: chartKey, phase: "done" });
-          setIntroScenario(null);
-        }}
       />
     </div>
   );

@@ -116,6 +116,8 @@ The lever is always on the right edge of the machine, at every size, in its own 
 
 The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
 
+The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there.
+
 The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
 
 While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.

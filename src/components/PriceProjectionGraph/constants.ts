@@ -18,3 +18,12 @@ export const COLORS = {
   historical: C.accent,
   sma: smaColor,
 } as const;
+
+/** The bright middle of each glowing line. */
+export const CORES = {
+  base: "#ffffff",
+  bull: "#c4ffe0",
+  bear: "#ffd2c4",
+  historical: "#fff0bf",
+  sma: "#f0dcff",
+} as const;
