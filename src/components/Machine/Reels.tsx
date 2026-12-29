@@ -1,19 +1,18 @@
 import { memo } from "react";
 import type { CSSProperties } from "react";
-import { PixelIcon } from "./PixelIcon.tsx";
-import type { IconName } from "./PixelIcon.tsx";
+import { SymbolArt } from "./VerdictSymbol.tsx";
+import type { SymbolName } from "./verdictSymbol.ts";
 
 export interface ReelFace {
   /** A digit, a letter from LETTERS, or the name of a symbol. */
   value: string;
-  color?: string;
   /** For a leading zero. */
   dim?: boolean;
 }
 
 const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
 const LETTERS = ["T", "U", "P", "N", "/", "A", "+", "-"];
-const SYMBOLS: IconName[] = ["gem", "cherry", "horseshoe", "bell", "lemon", "skull", "question"];
+const SYMBOLS: SymbolName[] = ["gem", "cherry", "horseshoe", "bell", "lemon", "skull"];
 // Digits twice, so a reel always has something to roll past on its way to one
 const CELLS = [...DIGITS, ...DIGITS, ...LETTERS, ...SYMBOLS, "0"];
 
@@ -41,8 +40,8 @@ function ReelsImpl({ faces, spinning }: ReelsProps) {
             {CELLS.map((cell, c) => {
               const landed = !spinning && c === cellOf(face.value);
               return (
-                <span key={c} className="reel-cell" data-landed={landed || undefined} data-dim={(landed && face.dim) || undefined} style={landed ? { color: face.color } : undefined}>
-                  {cell.length > 1 ? <PixelIcon name={cell as IconName} size={12} className="reel-symbol" /> : cell}
+                <span key={c} className="reel-cell" data-landed={landed || undefined} data-dim={(landed && face.dim) || undefined}>
+                  {cell.length > 1 ? <SymbolArt name={cell as SymbolName} className="reel-symbol" /> : cell}
                 </span>
               );
             })}

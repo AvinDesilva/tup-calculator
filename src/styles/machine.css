@@ -73,7 +73,7 @@
 .machine[data-layout="single"] .bays { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: url("../assets/grime.png") 12px 60px / 192px, var(--iron); box-shadow: inset 0 3px 0 var(--iron-hi), inset 0 -3px 0 var(--iron-lo), inset 3px 0 0 #3a3129, inset -3px 0 0 #15110e; clip-path: var(--stepped); }
 .machine[data-layout="single"] .bay { background: none; box-shadow: none; clip-path: none; padding: 0; }
 .machine[data-layout="single"] .bay-main { flex: 0 0 auto; }
-.machine[data-layout="single"] .bay-wing, .machine[data-layout="single"] .bay-main:not(:has(~ .bay-wing)) { flex: 1 1 0; }
+.machine[data-layout="single"] .bay-wing, .machine[data-layout="single"] .bay-main[data-alone] { flex: 1 1 0; }
 .machine[data-layout="single"] .hinge { display: none; }
 
 /* Opened sideways. The seam sits in the middle, where iPhone Duo folds. */
@@ -169,11 +169,12 @@
   scrollbar-width: thin; scrollbar-color: #6b5d4b transparent;
   container: glass / inline-size;
 }
-.glass-content { padding: 14px 14px 18px; min-height: 100%; }
-@media (max-height: 899px) { .glass-content { padding: 8px 14px 8px; } }
+.glass-content { padding: 14px 14px 18px; min-height: 100%; display: flex; flex-direction: column; }
+.glass-content > * { flex-shrink: 0; }
+@media (max-height: 949px) { .glass-content { padding: 8px 14px 8px; } }
 .glass-content.is-fill { height: max(100%, 250px); padding-bottom: 12px; display: flex; flex-direction: column; }
 
-.glass-content:has(> .ticket) { display: flex; }
+.glass-content > .ticket { margin-block: auto; }
 
 .channels { display: flex; gap: 4px; flex-shrink: 0; }
 .channel {
@@ -200,9 +201,10 @@
 .reel-cell { height: var(--size); display: flex; align-items: center; justify-content: center; font: 400 calc(var(--size) * 0.66)/1 var(--font-title); color: #6f6551; padding-left: 0.08em; }
 .reel-cell[data-landed] { color: #1a1410; }
 .reel-cell[data-dim] { opacity: 0.3; }
-.reel-symbol { width: calc(var(--size) * 0.72); height: calc(var(--size) * 0.72); }
-/* Verdict colours are picked for dark glass; on the pale reel they get a dark outline */
-.reel-cell[data-landed] .reel-symbol { filter: drop-shadow(2px 0 0 #1a1410) drop-shadow(-2px 0 0 #1a1410) drop-shadow(0 2px 0 #1a1410) drop-shadow(0 -2px 0 #1a1410); }
+.symbol-art { image-rendering: pixelated; flex-shrink: 0; }
+.reel-symbol { width: var(--symbol, 64px); height: var(--symbol, 64px); margin-left: -0.08em; }
+/* The next symbol along shows under the one that landed, faintly */
+.reels:not([data-spinning]) .reel-cell:not([data-landed]) .reel-symbol { opacity: 0.2; }
 .payline { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: rgba(190, 30, 20, 0.45); }
 
 .reels[data-spinning] .reel-strip { animation: reel-spin 0.5s linear infinite; }
@@ -244,7 +246,8 @@
 .verdict-text { flex: 1; min-width: 0; }
 .verdict-name { font: 400 13px/1.35 var(--font-title); text-transform: uppercase; }
 .verdict-sub { font-size: 18px; line-height: 1.15; color: var(--text2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.verdict-sub b { font-weight: 400; color: var(--text1); }
+.stock-name { font: 400 28px/1 var(--font-read); color: #fff6dd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 18px; line-height: 1.15; color: var(--text2); }
 
 .gauge { height: 8px; background: #050403; margin-top: 6px; }
 .gauge > span { display: block; height: 100%; transition: width 0.7s steps(12); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
@@ -271,13 +274,20 @@
 
 .machine[data-layout="single"] .reels { --size: 62px; }
 .machine[data-layout="single"] .glass-content { padding: 10px 12px 14px; }
-@media (max-width: 359px) { .arcade { font-size: 9px; } }
-/* The last reel already shows the symbol */
+@media (max-width: 359px) { .arcade { font-size: 9px; } .reels { --symbol: 48px; } }
+/* The reels already show the symbol and the years */
+:is(.machine[data-layout="single"], .machine[data-short]) .verdict-rest { position: absolute; clip-path: inset(50%); }
 .machine[data-layout="single"] .verdict-icon { display: none; }
-.machine[data-layout="single"] .verdict-name { font-size: 12px; }
-.machine[data-layout="single"] .verdict { padding-block: 6px 7px; }
+.machine[data-layout="single"] .verdict-name { font-size: 11px; }
+.machine[data-layout="single"] .stock-name { font-size: 26px; }
+.machine[data-layout="single"] .verdict { padding-block: 4px 5px; }
 
-@media (min-height: 760px) {
+@media (min-height: 840px) {
+  .machine[data-layout="single"] .stock-name { font-size: 32px; }
+  .machine[data-layout="single"] .verdict-name { font-size: 12px; }
+  .machine[data-layout="single"] .verdict { padding-block: 7px 9px; }
+}
+@media (min-height: 900px) {
   .machine[data-layout="single"] .reels { --size: 72px; }
 }
 /* Away from the payout, the reels shrink into a corner and the glass takes the room */
@@ -285,19 +295,18 @@
   .machine[data-compact] .bay-main { flex-direction: row; }
   .machine[data-compact] .reel-unit { flex: 0 0 142px; }
   .machine[data-compact] .reel-side, .machine[data-compact] .verdict .gauge { display: none; }
-  .machine[data-compact] .reels { --size: 34px; }
+  .machine[data-compact] .reels { --size: 34px; --symbol: 32px; }
   .machine[data-compact] .reel-box { padding: 5px; }
   .machine[data-compact] .verdict { flex: 1; min-height: 0; padding: 4px 8px; gap: 6px; }
   .machine[data-compact] .verdict-name { font-size: 9px; }
-  .machine[data-compact] .verdict-rest { position: absolute; clip-path: inset(50%); }
-  .machine[data-compact] .verdict-sub { font-size: 17px; -webkit-line-clamp: 1; }
+  .machine[data-compact] .stock-name { font-size: 21px; }
 }
 /* On its side: reels on the left, glass on the right, in the same cabinet */
 @media (max-height: 479px) and (min-width: 540px) {
   .machine[data-layout="single"] { --marquee: 48px; --deck: 44px; }
   .machine[data-layout="single"] .bays { flex-direction: row; }
   .machine[data-layout="single"] .bay-main { flex: 0 1 44%; overflow: hidden auto; }
-  .machine[data-layout="single"] .reels { --size: 60px; }
+  .machine[data-layout="single"] .reels { --size: 60px; --symbol: 48px; }
   .machine[data-layout="single"] .arcade { flex-direction: row; gap: 5px; }
   .machine[data-layout="single"] .verdict-name { font-size: 10px; }
   .machine[data-layout="single"] .home h2 { font-size: 13px; }
@@ -307,16 +316,17 @@
 /* Plenty of width and little height: the verdict goes beside the reels */
 .machine[data-layout="tall"] .bay-main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); }
 .machine[data-layout="tall"] .bay-main > :is(.glass, .screen, .home) { grid-column: 1 / -1; min-height: 0; }
-.machine[data-layout="tall"] .bay-main > .reel-unit:has(+ :not(.verdict)) { grid-column: 1 / -1; }
+.machine[data-layout="tall"] .bay-main:not([data-plates]) > .reel-unit { grid-column: 1 / -1; }
 .machine[data-layout="tall"] .bay-main > .verdict + .verdict { grid-column: 1 / -1; }
-.machine[data-layout="tall"] .bay-main:has(> .verdict + .verdict) { grid-template-rows: auto auto minmax(0, 1fr); }
+.machine[data-layout="tall"] .bay-main[data-plates="2"] { grid-template-rows: auto auto minmax(0, 1fr); }
 .machine[data-layout="tall"] .verdict-name { font-size: 12px; }
 .machine[data-layout="tall"] .reels { --size: 66px; }
-@media (min-height: 1000px) { .machine[data-layout="tall"] .reels { --size: 92px; } }
+@media (min-height: 1000px) { .machine[data-layout="tall"] .reels { --size: 92px; --symbol: 96px; } }
 @media (min-width: 1100px) and (min-height: 760px) {
-  .machine[data-layout="wide"] .reels { --size: clamp(80px, 12vh, 128px); }
+  .machine[data-layout="wide"] .reels { --size: clamp(80px, 12vh, 128px); --symbol: 96px; }
   .machine[data-layout="wide"] .reel-side { width: 76px; }
-  .machine[data-layout="wide"] .verdict-name { font-size: 17px; }
+  .machine[data-layout="wide"] .verdict-name { font-size: 15px; }
+  .machine[data-layout="wide"] .stock-name { font-size: 36px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -325,9 +335,5 @@
   .reels[data-spinning] .reel-cell { visibility: hidden; }
 }
 
-/* Upright phones: a long company name gives way, so the payout below keeps its last row */
-@media (min-width: 360px) and (orientation: portrait) {
-  .machine[data-layout="single"] .verdict-sub:has(.verdict-rest) { display: flex; gap: 0.4em; white-space: nowrap; }
-  .machine[data-layout="single"] .verdict-sub b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .machine[data-layout="single"] .verdict-rest { flex-shrink: 0; }
-}
+/* The plate is as tall as the reels here, so a long name can take two lines */
+.machine[data-layout="tall"] .stock-name { font-size: 30px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

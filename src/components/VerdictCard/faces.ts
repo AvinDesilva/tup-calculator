@@ -1,4 +1,3 @@
-import { VERDICT } from "../../lib/constants.ts";
 import type { TUPResult } from "../../lib/types.ts";
 import type { ReelFace } from "../Machine/Reels.tsx";
 import { VERDICT_SYMBOL } from "../Machine/verdictSymbol.ts";
@@ -16,6 +15,6 @@ export function reelFaces(result: Pick<TUPResult, "payback" | "paybackNote" | "v
   return [
     { value: String(tens), dim: tens === 0 },
     { value: String(result.payback % 10) },
-    { value: VERDICT_SYMBOL[result.verdict], color: VERDICT[result.verdict].color },
+    { value: VERDICT_SYMBOL[result.verdict] },
   ];
 }

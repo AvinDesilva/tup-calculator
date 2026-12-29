@@ -139,13 +139,10 @@
 .metrics { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .metrics .stepper-readout { font-size: 12px; color: var(--text1); }
 
-@property --turn { syntax: "<angle>"; inherits: true; initial-value: 0deg; }
-.wheel { flex: 1 1 0; min-height: 150px; min-width: 0; position: relative; container: wheel / size; }
-.wheel-turn { height: 100%; transform: rotate(var(--turn)); transition: --turn 0.7s cubic-bezier(0.2, 1.3, 0.4, 1); }
-.wheel svg { overflow: visible; }
-.wheel-label { transform-box: view-box; transform: rotate(calc(-1 * var(--turn))); font: 400 16px/1 var(--font-read); }
-.wheel-pin { position: absolute; left: calc(50% - 8px); bottom: 0; width: 16px; height: 12px; background: var(--amber); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
-@container wheel (max-height: 212px) { .wheel-label:not([data-on]) { display: none; } }
+.wheel { flex: 1 1 0; min-height: 150px; min-width: 0; position: relative; overflow: hidden; }
+/* Out of the flow, so its measured size can't hold the box open */
+.wheel svg { position: absolute; inset: 0; }
+.wheel-label { font: 400 16px/1 var(--font-read); }
 
 .metric { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .metric[data-alone] { flex: 1 0 auto; }
@@ -155,7 +152,7 @@
 @container glass (min-width: 620px) {
   .metrics-duo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px; align-items: center; }
   .metrics-duo { grid-template-rows: minmax(0, 1fr); }
-  .metrics-duo .wheel { height: 100%; max-height: calc(53cqw - 36px); }
+  .metrics-duo .wheel { height: 100%; }
 }
 .machine[data-layout="tall"] .metrics-duo .metric-bars { display: none; }
 @media (min-height: 1000px) { .machine[data-layout="tall"] .metrics-duo .metric-bars { display: block; } }
@@ -255,7 +252,7 @@
   .paytable .prose { font-size: 24px; }
   .paytable .data-table { font-size: 28px; }
   .paytable .data-table td { height: 68px; }
-  .paytable .data-table svg { width: 48px; height: 48px; }
+  .paytable .data-table img { width: 64px; height: 64px; }
   .paytable .notice { font-size: 22px; align-items: center; padding: 14px 18px; }
-  .paytable .notice svg { width: 40px; height: 40px; margin: 0 8px 0 0; }
+  .paytable .notice img { width: 64px; height: 64px; margin: 0 8px 0 0; }
 }

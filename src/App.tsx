@@ -215,6 +215,13 @@ export default function App() {
       </div></div>
     );
 
+    const verdictPlate = shown && !rollingDice && (
+      <div className="verdict">
+        <VerdictPlate result={shown} companyName={company} />
+        <WatchlistButton ticker={ticker} isInWatchlist={isInWatchlist(ticker)} isAuthenticated={isAuthenticated} onToggle={toggleWatchlist} />
+      </div>
+    );
+
     // Slides over whatever the glass was showing
     const sheet = isFilterOpen ? (
       <DiceFilterBar activeFilters={rollFilters} onApply={setRollFilters} onReset={() => setRollFilters(NO_FILTERS)} onClose={() => setIsFilterOpen(false)} />
@@ -237,6 +244,7 @@ export default function App() {
         <Machine
           {...machine}
           busy={rollingDice}
+          plates={[progressPlate, errorPlate].filter(Boolean).length}
           marquee={sign("Time until payback")}
           main={<>{heading}{reels}{progressPlate}{errorPlate}{!single && search}</>}
           wing={sheet ?? (paytableShown ? paytable : search)}
@@ -273,12 +281,14 @@ export default function App() {
     const earlier = diceStatus?.kind === "match" && <EarlierPulls recent={diceStatus.recent} onRevisit={playTicker} />;
     const disclaimer = <p className="fine">For educational purposes only, not financial advice.</p>;
 
-    const payoutPages = [
+    const payoutPages = single && machine.lofty ? [
+      { id: "payout", label: "Payout", content: <div className="stack">{payout("all")}{earlier}{disclaimer}</div> },
+    ] : [
       { id: "payout", label: "Payout", content: <div className="stack">{payout("controls")}{earlier}</div> },
       { id: "signals", label: "Signals", content: <div className="stack">{payout("signals")}{disclaimer}</div> },
     ];
     const page = pageOf[activeTab] ?? "";
-    const onPayout = activeTab === "analysis" && (page === "" || page === "payout");
+    const onPayout = activeTab === "analysis" && (page === "payout" || page === "signals");
 
     const waiting = (
       <Glass label="Progress">
@@ -298,6 +308,7 @@ export default function App() {
       <Machine
         {...machine}
         busy={loading || rollingDice}
+        plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
         compact={single && shown != null && !rollingDice && !sheet && !onPayout}
         marquee={marquee(<TickerSearch value={ticker} onChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} placeholder="Ticker" />)}
         main={
@@ -306,12 +317,7 @@ export default function App() {
             {reels}
             {progressPlate}
             {errorPlate}
-            {shown && !rollingDice && (
-              <div className="verdict">
-                <VerdictPlate result={shown} companyName={company} />
-                <WatchlistButton ticker={ticker} isInWatchlist={isInWatchlist(ticker)} isAuthenticated={isAuthenticated} onToggle={toggleWatchlist} />
-              </div>
-            )}
+            {verdictPlate}
             {!single && shown && (machine.short || machine.cramped
               ? <Screen title="Payout" pages={payoutPages} page={payoutPage} onPageChange={setPayoutPage} />
               : <Glass label="Payout"><div className="stack">{payout("all")}{earlier}{disclaimer}</div></Glass>)}
