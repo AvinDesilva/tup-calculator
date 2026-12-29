@@ -1,3 +1,7 @@
+/** Where a metric sits on the wheel, counted clockwise from the pin, once the
+ *  wheel has been turned by `step` (which can run past either end). */
+export const placeOf = (metric: number, step: number, count: number) => (((metric - step) % count) + count) % count;
+
 /** How far the outline reaches in the direction the beam points.
  *  `reaches` are its corners, evenly spaced around the circle from the start of
  *  the sweep; `turn` is how far round the beam is, from 0 to 1. */
