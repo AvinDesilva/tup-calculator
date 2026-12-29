@@ -7,6 +7,8 @@ export default defineConfig({
   ],
   build: {
     sourcemap: false,
+    // The site's content security policy blocks fonts inlined as data URIs
+    assetsInlineLimit: file => /\.woff2?$/.test(file) ? false : undefined,
   },
   server: {
     proxy: {

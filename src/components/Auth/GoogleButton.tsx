@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { C } from "../../lib/theme.ts";
 
 declare global {
   interface Window {
@@ -61,12 +60,8 @@ export function GoogleButton({ onToken }: GoogleButtonProps) {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "4px 0 16px" }}>
-        <div style={{ flex: 1, height: "1px", background: C.borderWeak }} />
-        <span style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: C.text3 }}>or</span>
-        <div style={{ flex: 1, height: "1px", background: C.borderWeak }} />
-      </div>
-      <div ref={containerRef} style={{ display: "flex", justifyContent: "center", borderRadius: "4px", overflow: "hidden", colorScheme: "dark" }} />
+      <div className="label" style={{ textAlign: "center", marginBottom: 12 }}>or</div>
+      <div ref={containerRef} style={{ display: "flex", justifyContent: "center", overflow: "hidden", colorScheme: "dark" }} />
     </div>
   );
 }

@@ -1,13 +1,20 @@
 import { createPortal } from "react-dom";
 import type { SearchResult } from "../../lib/tickerSearch/api.ts";
 
+export interface DropdownPosition {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
+}
+
 interface SearchDropdownProps {
   results: SearchResult[];
   isLoading: boolean;
   activeIndex: number;
   onSelect: (symbol: string) => void;
   onHover: (index: number) => void;
-  position: { top: number; left: number; width: number } | null;
+  position: DropdownPosition | null;
   show: boolean;
   listRef: React.RefObject<HTMLDivElement | null>;
   listboxId: string;
@@ -19,34 +26,14 @@ export function SearchDropdown({
 }: SearchDropdownProps) {
   if (!show || !position) return null;
 
+  // Only a list box while it holds options
+  const list = !isLoading && results.length > 0 ? { role: "listbox", "aria-label": "Search results" } : {};
   return createPortal(
-    <div
-      ref={listRef}
-      id={listboxId}
-      role="listbox"
-      aria-label="Search results"
-      style={{
-        position: "absolute",
-        top: position.top,
-        left: position.left,
-        width: position.width,
-        zIndex: 99999,
-        background: "#1a1a1a",
-        border: "1px solid rgba(255,255,255,0.12)",
-        borderTop: "none",
-        maxHeight: "280px",
-        overflowY: "auto",
-        boxShadow: "0 8px 24px rgba(0,0,0,0.8)",
-      }}
-    >
+    <div ref={listRef} id={listboxId} {...list} className="drop" style={position}>
       {isLoading ? (
-        <div role="status" style={{ padding: "12px 16px", fontSize: "14px", color: "#888888", fontFamily: "'Space Grotesk', sans-serif", background: "#1a1a1a" }}>
-          Searching...
-        </div>
+        <div role="status" className="drop-row">Searching...</div>
       ) : results.length === 0 ? (
-        <div role="status" style={{ padding: "12px 16px", fontSize: "14px", color: "#888888", fontFamily: "'Space Grotesk', sans-serif", background: "#1a1a1a" }}>
-          No results found
-        </div>
+        <div role="status" className="drop-row">No results found</div>
       ) : results.map((r, i) => (
         <div
           key={r.symbol}
@@ -54,46 +41,14 @@ export function SearchDropdown({
           id={`ticker-option-${i}`}
           aria-selected={i === activeIndex}
           tabIndex={-1}
+          className="drop-row"
+          data-active={i === activeIndex || undefined}
           onMouseDown={e => { e.preventDefault(); onSelect(r.symbol); }}
           onMouseEnter={() => onHover(i)}
-          style={{
-            padding: "10px 16px",
-            display: "flex",
-            alignItems: "center",
-            gap: "12px",
-            cursor: "pointer",
-            background: i === activeIndex ? "#2a2520" : "#1a1a1a",
-            transition: "background 0.1s",
-          }}
         >
-          <span style={{
-            fontFamily: "'JetBrains Mono', monospace",
-            fontSize: "16px",
-            fontWeight: 600,
-            color: "#00BFA5",
-            minWidth: "60px",
-            flexShrink: 0,
-          }}>
-            {r.symbol}
-          </span>
-          <span style={{
-            fontFamily: "'Space Grotesk', sans-serif",
-            fontSize: "15px",
-            color: "#e8e4dc",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            flex: 1,
-          }}>
-            {r.name}
-          </span>
-          <span style={{
-            fontSize: "13px",
-            color: "#505050",
-            flexShrink: 0,
-          }}>
-            {r.exchange}
-          </span>
+          <span className="drop-ticker">{r.symbol}</span>
+          <span className="drop-name">{r.name}</span>
+          <span className="drop-hint">{r.exchange}</span>
         </div>
       ))}
     </div>,

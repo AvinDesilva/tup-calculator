@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useId } from "react";
 import { createPortal } from "react-dom";
-import { C } from "../../lib/theme.ts";
+import { PixelIcon } from "../Machine";
 import { placeDropdown, type DropdownPlacement } from "./dropdownPosition.ts";
 
 export interface FilterOption {
@@ -32,7 +32,7 @@ export function FilterDropdown({ name, options, value, onChange, minWidth = 180 
     if (!open) return;
     if (triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      const width = Math.max(rect.width, minWidth);
+      const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
       const left = Math.max(8, rect.right + window.scrollX - width);
       const place = placeDropdown(rect, window.visualViewport?.height ?? window.innerHeight, 240);
       setPos({ ...place, anchor: place.anchor + window.scrollY, left, width });
@@ -64,21 +64,14 @@ export function FilterDropdown({ name, options, value, onChange, minWidth = 180 
   };
 
   const dropdown = open && pos ? createPortal(
-    <div ref={listRef} role="listbox" id={`${id}-list`} aria-label={`${name} options`} style={{
-      position: "absolute",
-      top: pos.anchor,
-      transform: pos.up ? "translateY(-100%)" : undefined,
-      boxSizing: "border-box",
-      left: pos.left,
-      width: pos.width,
-      zIndex: 99999,
-      background: "#1a1a1a",
-      border: "1px solid rgba(255,255,255,0.12)",
-      [pos.up ? "borderBottom" : "borderTop"]: "none",
-      maxHeight: pos.maxHeight,
-      overflowY: "auto",
-      boxShadow: "0 8px 24px rgba(0,0,0,0.8)",
-    }}>
+    <div
+      ref={listRef}
+      role="listbox"
+      id={`${id}-list`}
+      aria-label={`${name} options`}
+      className="drop"
+      style={{ top: pos.anchor, left: pos.left, width: pos.width, maxHeight: pos.maxHeight, transform: pos.up ? "translateY(-100%)" : undefined }}
+    >
       {options.map((o, i) => (
         <div
           key={o.value || "_all"}
@@ -86,25 +79,13 @@ export function FilterDropdown({ name, options, value, onChange, minWidth = 180 
           id={`${id}-option-${i}`}
           aria-selected={o.value === value}
           tabIndex={-1}
+          className="drop-row"
+          data-active={i === activeIndex || undefined}
           onMouseDown={e => { e.preventDefault(); select(o.value); }}
           onMouseEnter={() => setActiveIndex(i)}
-          style={{
-            padding: "8px 16px",
-            cursor: "pointer",
-            background: i === activeIndex ? "#2a2520" : "#1a1a1a",
-            transition: "background 0.1s",
-            display: "flex", alignItems: "center",
-          }}
         >
-          <span style={{
-            fontFamily: "'Space Grotesk', sans-serif",
-            fontSize: "13px",
-            color: (o.value === value) ? "#C4A06E" : "#e8e4dc",
-            fontWeight: (o.value === value) ? 600 : 400,
-          }}>
-            {o.label}
-          </span>
-          {o.hint && <span style={{ marginLeft: "auto", paddingLeft: "16px", fontFamily: C.body, fontSize: "12px", color: "#999", whiteSpace: "nowrap" }}>{o.hint}</span>}
+          <span>{o.label}</span>
+          {o.hint && <span className="drop-hint">{o.hint}</span>}
         </div>
       ))}
     </div>,
@@ -115,6 +96,8 @@ export function FilterDropdown({ name, options, value, onChange, minWidth = 180 
     <>
       <button
         ref={triggerRef}
+        type="button"
+        className="key picker"
         onClick={() => setOpen(o => !o)}
         onKeyDown={handleKeyDown}
         aria-haspopup="listbox"
@@ -122,21 +105,9 @@ export function FilterDropdown({ name, options, value, onChange, minWidth = 180 
         aria-controls={open ? `${id}-list` : undefined}
         aria-activedescendant={open && activeIndex >= 0 ? `${id}-option-${activeIndex}` : undefined}
         aria-label={`Select ${name}: ${value || "All"}`}
-        style={{
-          background: "transparent",
-          border: "none",
-          borderBottom: `1px solid ${open ? "#C4A06E" : "rgba(255,255,255,0.1)"}`,
-          color: value ? "#C4A06E" : "#666",
-          fontFamily: C.mono,
-          fontSize: "12.5px",
-          padding: "4px 0",
-          cursor: "pointer",
-          textAlign: "left",
-          whiteSpace: "nowrap",
-          transition: "border-color 0.15s",
-        }}
       >
-        {value || "All"} <span style={{ fontSize: "9px", marginLeft: "2px", opacity: 0.5 }}>▼</span>
+        <span>{value || "All"}</span>
+        <PixelIcon name={open ? "up" : "down"} size={14} />
       </button>
       {dropdown}
     </>

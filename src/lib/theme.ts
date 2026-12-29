@@ -1,44 +1,25 @@
-import type React from "react";
-
-// ─── Shared style tokens ─────────────────────────────────────────────────────
+// ─── Shared colour tokens ────────────────────────────────────────────────────
+// The same values as the custom properties in src/styles/base.css. Charts and
+// anything coloured by data need them in JavaScript; everything else uses CSS.
 
 export const C = {
-  bg: "#080808",
-  text1: "#e8e4dc",
-  text2: "#888888",
-  text3: "#505050",
-  accent: "#C4A06E",
-  accentAlt: "#00BFA5",
-  borderWeak: "rgba(255,255,255,0.06)",
-  border: "rgba(255,255,255,0.12)",
-  mono: "'JetBrains Mono', monospace",
-  display: "'Barlow Condensed', sans-serif",
-  serif: "'DM Serif Display', serif",
-  body: "'Space Grotesk', system-ui, sans-serif",
+  bg: "#14110e",
+  text1: "#efe3c8",
+  text2: "#b8aa90",
+  text3: "#978a73",
+  accent: "#ffb52e",
+  accentAlt: "#3fd6bd",
+  good: "#10d97e",
+  warn: "#f5a020",
+  bad: "#ff5a36",
+  borderWeak: "rgba(239,227,200,0.10)",
+  border: "rgba(239,227,200,0.22)",
+  mono: "'VT323', monospace",
+  label: "'Silkscreen', monospace",
 };
 
-export const inputShared: React.CSSProperties = {
-  background: "transparent",
-  border: "none",
-  borderBottom: `1px solid ${C.borderWeak}`,
-  color: C.text1,
-  fontFamily: C.mono,
-  fontSize: "16px",
-  width: "100%",
-  paddingBottom: "8px",
-  boxSizing: "border-box",
-};
+/** Green above zero, red below, plain at zero. */
+export const signColor = (n: number) => n > 0 ? C.good : n < 0 ? C.bad : C.text2;
 
-export const toggleBtn = (active: boolean): React.CSSProperties => ({
-  padding: "5px 12px",
-  fontSize: "9px",
-  fontWeight: 700,
-  letterSpacing: "0.15em",
-  textTransform: "uppercase",
-  border: `1px solid ${active ? C.accent : C.borderWeak}`,
-  background: active ? C.accent : "transparent",
-  color: active ? "#080808" : C.text2,
-  cursor: "pointer",
-  transition: "all 0.15s",
-  fontFamily: C.body,
-});
+/** For scores out of ten. */
+export const scoreColor = (outOfTen: number) => outOfTen >= 8 ? C.good : outOfTen >= 4 ? C.warn : C.bad;

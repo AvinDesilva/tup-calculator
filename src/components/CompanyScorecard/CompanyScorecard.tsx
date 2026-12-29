@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceLine, ReferenceDot,
   ResponsiveContainer,
@@ -6,7 +6,6 @@ import {
 import { C } from "../../lib/theme.ts";
 import { LC_CURVE, LC_ZONES, STAGE_META } from "../../lib/constants.ts";
 import { classifyLifecycle, lifecycleDotX, lifecycleRevGrowth } from "../../lib/companyScorecard/lifecycle.ts";
-import { SectionLabel } from "../primitives";
 import { useLifecycleAnimation, getLabelState } from "./useLifecycleAnimation.ts";
 import type { LabelState } from "./useLifecycleAnimation.ts";
 import type { CompanyScorecardProps } from "./CompanyScorecard.types.ts";
@@ -34,8 +33,8 @@ function interpolateCurveY(tx: number): number {
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
-export function CompanyScorecard({ incomeHistory, description, dividendYield }: CompanyScorecardProps) {
-  const [descExpanded, setDescExpanded] = useState(false);
+/** Where the company sits on the business lifecycle curve. */
+export function CompanyScorecard({ incomeHistory, dividendYield }: CompanyScorecardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   // ── Lifecycle classification ──
@@ -63,71 +62,31 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
     if (path) setPathLen(path.getTotalLength());
   }, [dashLen, easedFraction, setPathLen]);
 
-  if (!hasLifecycle && !description) return null;
+  if (!hasLifecycle) return <p className="prose">Not enough revenue history to place this company on the curve.</p>;
 
   // ── Dot position ──
   const dotChartX = dotTx !== null ? dotTx * 100 : null;
   const dotChartY = dotTx !== null ? interpolateCurveY(dotTx) : null;
-  const dotColor = (currentStage && STAGE_META[currentStage]?.color) || "#C4A06E";
+  const dotColor = (currentStage && STAGE_META[currentStage]?.color) || C.accent;
 
   // ── Stage description ──
   const stageDesc = buildStageDesc(currentStage, revGrowth, lcSignals);
 
   return (
-    <div>
-      {description && (
-        <div style={{ marginBottom: "16px" }}>
-          <SectionLabel title="Company Description" />
-          <p style={{
-            fontSize: "12px", color: "#aaa", lineHeight: 1.7, margin: "8px 0 0", fontFamily: C.body,
-            ...(!descExpanded ? {
-              display: "-webkit-box",
-              WebkitLineClamp: 4,
-              WebkitBoxOrient: "vertical" as const,
-              overflow: "hidden",
-            } : {}),
-          }}>
-            {description}
-          </p>
-          <button
-            onClick={() => setDescExpanded(e => !e)}
-            aria-expanded={descExpanded}
-            style={{
-              background: "none", border: "none", padding: 0, marginTop: "4px",
-              color: "#C4A06E", fontSize: "11px", fontFamily: C.body, cursor: "pointer",
-              letterSpacing: "0.02em",
-            }}
-          >
-            {descExpanded ? "hide description" : "explain more..."}
-          </button>
-        </div>
-      )}
-
-      {hasLifecycle && (
-        <div>
-          <SectionLabel title="Business Lifecycle" />
-
-          {stageDesc && (
-            <p style={{ fontSize: "11px", color: "#666", fontFamily: C.body, margin: "8px 0 10px", lineHeight: 1.55 }}>
-              {stageDesc}
-            </p>
-          )}
-
-          <div
-            ref={containerRef}
-            className="lc-graph"
-            role="img"
-            aria-label={`Business lifecycle S-curve. Current stage: ${currentStage || "unknown"}`}
-            style={{
-              "--lc-len": dashLen,
-              "--lc-offset": dashLen * (1 - easedFraction),
-              paddingRight: "12px",
-            } as React.CSSProperties}
-          >
+    <div className="graph">
+      <h3 className="label">Business lifecycle{currentStage && <>: <span style={{ color: dotColor }}>{STAGE_META[currentStage].label}</span></>}</h3>
+      {stageDesc && <p className="fine">{stageDesc}</p>}
+      <div
+        ref={containerRef}
+        className="lc-graph chart"
+        role="img"
+        aria-label={`Business lifecycle S-curve. Current stage: ${currentStage ? STAGE_META[currentStage].label : "unknown"}`}
+        style={{ "--lc-len": dashLen, "--lc-offset": dashLen * (1 - easedFraction), minHeight: 130 } as React.CSSProperties}
+      >
             <style>{DASH_STYLE}</style>
-            <ResponsiveContainer width="100%" height={140} minWidth={0}>
-              <LineChart data={CHART_DATA} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-                <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              <LineChart data={CHART_DATA} margin={{ top: 12, right: 10, bottom: 0, left: 0 }}>
+                <CartesianGrid stroke={C.borderWeak} strokeDasharray="3 6" vertical={false} />
                 <XAxis
                   dataKey="x"
                   type="number"
@@ -141,8 +100,7 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
                     const nextCenter = LC_ZONES[zoneIdx + 1]?.center ?? null;
                     const state: LabelState = getLabelState(zone.center, nextCenter, xPos, done);
                     const isActive = zone.key === currentStage;
-                    const opacity = state === "lit" ? 1 : state === "settled" ? (isActive ? 1 : 0.35) : 0.1;
-                    const fontWeight = state === "lit" || (state === "settled" && isActive) ? 700 : 400;
+                    const opacity = state === "lit" ? 1 : state === "settled" ? (isActive ? 1 : 0.7) : 0.25;
                     return (
                       <text
                         x={props.x}
@@ -150,9 +108,8 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
                         textAnchor="middle"
                         fill={STAGE_META[zone.key].color}
                         opacity={opacity}
-                        fontSize={9}
+                        fontSize={16}
                         fontFamily={C.mono}
-                        fontWeight={fontWeight}
                         style={{ transition: "opacity 0.45s ease" }}
                       >
                         {zone.label}
@@ -174,23 +131,23 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
                     angle: -90,
                     position: "insideLeft",
                     offset: 6,
-                    style: { fill: "#555", fontSize: 9, fontFamily: C.mono },
+                    style: { fill: C.text2, fontSize: 16, fontFamily: C.mono },
                   }}
                 />
                 {DIVIDER_XS.map((x, i) => (
                   <ReferenceLine
                     key={i}
                     x={x}
-                    stroke="rgba(255,255,255,0.08)"
-                    strokeWidth={1}
-                    strokeDasharray="3 3"
+                    stroke={C.border}
+                    strokeWidth={2}
+                    strokeDasharray="3 6"
                   />
                 ))}
                 <Line
-                  type="monotone"
+                  type="linear"
                   dataKey="sales"
-                  stroke="rgba(255,255,255,0.72)"
-                  strokeWidth={2.2}
+                  stroke={C.text1}
+                  strokeWidth={4}
                   dot={false}
                   activeDot={false}
                   isAnimationActive={false}
@@ -206,8 +163,8 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
                       if (cx == null || cy == null) return <g />;
                       return (
                         <g>
-                          <circle cx={cx} cy={cy} r={9} fill="none" stroke={dotColor} strokeWidth={1} opacity={0.3} />
-                          <circle cx={cx} cy={cy} r={5.5} fill={dotColor} stroke="#080808" strokeWidth={1.5} />
+                          <rect x={cx - 11} y={cy - 11} width={22} height={22} fill="none" stroke={dotColor} strokeWidth={2} opacity={0.5} />
+                          <rect x={cx - 7} y={cy - 7} width={14} height={14} fill={dotColor} stroke={C.bg} strokeWidth={2} />
                         </g>
                       );
                     }}
@@ -215,9 +172,7 @@ export function CompanyScorecard({ incomeHistory, description, dividendYield }: 
                 )}
               </LineChart>
             </ResponsiveContainer>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -7,13 +7,8 @@ export interface SectionLabelProps {
 }
 
 export interface DataRowProps {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   accent?: string;
-}
-
-export interface DerivedStatProps {
-  label: string;
-  value: React.ReactNode;
-  accent?: string;
+  total?: boolean;
 }

@@ -9,19 +9,12 @@ export type ChartPoint = {
   sma?: number;
 };
 
-export const smaColor = "#bf5fff";
+export const smaColor = "#cf8aff";
 
 export const COLORS = {
-  base: "#ffffff",
-  bull: "#10d97e",
-  bear: "#FF4D00",
+  base: C.text1,
+  bull: C.good,
+  bear: C.bad,
   historical: C.accent,
   sma: smaColor,
-} as const;
-
-export const SCENARIO_RGBA = {
-  base: { border: "rgba(255,255,255,0.2)", bg: "rgba(255,255,255,0.06)" },
-  bull: { border: "rgba(16,217,126,0.2)",  bg: "rgba(16,217,126,0.06)"  },
-  bear: { border: "rgba(255,77,0,0.2)",    bg: "rgba(255,77,0,0.06)"    },
-  sma:  { border: "rgba(191,95,255,0.2)",  bg: "rgba(191,95,255,0.06)"  },
 } as const;
