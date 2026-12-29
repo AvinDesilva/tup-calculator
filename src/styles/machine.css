@@ -178,12 +178,11 @@
 
 .channels { display: flex; gap: 4px; flex-shrink: 0; }
 .channel {
-  flex: 1 1 auto; min-width: 0; min-height: 32px; padding: 2px 5px 4px;
+  --cap: #241d18; --hi: #51463a; --lo: #110d0a; --depth: 4px; --notch: 3px;
+  flex: 1 1 auto; min-width: 0; min-height: 32px; padding-inline: 5px;
   font: 400 11px/1 var(--font-label); text-transform: uppercase; color: var(--text2);
-  background: #181411; clip-path: var(--stepped); --notch: 3px;
-  box-shadow: inset 0 2px 0 #443a30, inset 0 -3px 0 #0b0908;
 }
-.channel[aria-pressed="true"] { color: var(--void); background: var(--amber); box-shadow: inset 0 2px 0 #ffdd9a, inset 0 -3px 0 #a56a0c; }
+.channel[aria-pressed="true"] { --cap: var(--amber); --hi: #ffdd9a; --lo: #a56a0c; color: var(--void); }
 
 /* ── Reels ────────────────────────────────────────────────────────────────── */
 
@@ -216,6 +215,20 @@
 @keyframes reel-stop { from { transform: none; } }
 @keyframes reel-spin { from { transform: translateY(calc(-1000% / var(--cells))); } to { transform: none; } }
 @keyframes rattle { 50% { transform: translate(1px, 1px); } }
+/* The whole cabinet shudders while the reels turn. Uneven, so it doesn't read as a loop */
+.machine[data-busy] { animation: shudder 0.62s linear infinite; }
+@keyframes shudder {
+  0%, 100% { transform: none; }
+  9% { transform: translate(-1.5px, 0.5px) rotate(-0.07deg); }
+  18% { transform: translate(1px, -1px) rotate(0.05deg); }
+  27% { transform: translate(-0.5px, 1.5px); }
+  38% { transform: translate(1.5px, 0) rotate(0.08deg); }
+  47% { transform: translate(-1px, -0.5px) rotate(-0.05deg); }
+  58% { transform: translate(0.5px, 1px); }
+  69% { transform: translate(-1.5px, -1px) rotate(-0.08deg); }
+  80% { transform: translate(1px, 0.5px) rotate(0.06deg); }
+  91% { transform: translate(-0.5px, -1px); }
+}
 
 /* ── Lever ────────────────────────────────────────────────────────────────── */
 
@@ -257,16 +270,14 @@
 .deck { padding: 6px 7px; }
 .deck-row { height: 100%; display: flex; gap: 5px; }
 .arcade {
+  --cap: #2b241e; --hi: #655848; --lo: #15100c; --depth: 8px;
   flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-  font: 400 10px/1 var(--font-label); text-transform: uppercase; letter-spacing: -0.02em; color: #e0cfab;
-  background: #1c1713; clip-path: var(--stepped); padding: 2px 2px 7px;
-  box-shadow: inset 0 3px 0 #574b3e, inset 0 -6px 0 #0a0807;
+  font: 400 10px/1 var(--font-label); text-transform: uppercase; letter-spacing: -0.02em; color: #e0cfab; padding-inline: 2px;
 }
-.arcade:hover:not(:disabled, [aria-pressed="true"]) { color: #fff6dd; background: #2a221c; }
-.arcade:active:not(:disabled), .arcade[aria-pressed="true"] { padding: 6px 2px 3px; }
-.arcade[aria-pressed="true"] { color: #1a1206; background: var(--amber); box-shadow: inset 0 4px 0 #8f5c0a, inset 0 -2px 0 #ffdd9a; }
-.arcade[data-tone="hot"] { color: #fff0e2; background: #b3241a; box-shadow: inset 0 3px 0 #ee5b45, inset 0 -6px 0 #5f0e08; }
-.arcade[data-tone="hot"]:hover:not(:disabled) { background: #c4291d; }
+.arcade:hover:not(:disabled, [aria-pressed="true"]) { --cap: #3a3129; color: #fff6dd; }
+.arcade[aria-pressed="true"] { --cap: var(--amber); --hi: #ffdd9a; --lo: #a56a0c; color: #1a1206; }
+.arcade[data-tone="hot"] { --cap: #b3241a; --hi: #ee5b45; --lo: #5f0e08; color: #fff0e2; }
+.arcade[data-tone="hot"]:hover:not(:disabled) { --cap: #c4291d; }
 .arcade:disabled { color: var(--text3); opacity: 0.75; }
 @media (min-width: 700px) { .arcade { flex-direction: row; gap: 10px; font-size: 13px; letter-spacing: 0; } }
 
@@ -293,10 +304,14 @@
 /* Away from the payout, the reels shrink into a corner and the glass takes the room */
 @media (max-height: 759px) and (min-height: 480px) {
   .machine[data-compact] .bay-main { flex-direction: row; }
-  .machine[data-compact] .reel-unit { flex: 0 0 142px; }
-  .machine[data-compact] .reel-side, .machine[data-compact] .verdict .gauge { display: none; }
-  .machine[data-compact] .reels { --size: 34px; --symbol: 32px; }
-  .machine[data-compact] .reel-box { padding: 5px; }
+  .machine[data-compact] .reel-unit { flex: 0 0 156px; gap: 4px; }
+  /* The lever stays in reach; the key for the odds and the gauge give way */
+  .machine[data-compact] .reel-side { width: 36px; }
+  .machine[data-compact] .reel-side .key, .machine[data-compact] .verdict .gauge { display: none; }
+  .machine[data-compact] .lever { min-height: 0; }
+  .machine[data-compact] .lever-slot { inset: 4px 0; }
+  .machine[data-compact] .reels { --size: 34px; --symbol: 32px; gap: 2px; padding: 2px; }
+  .machine[data-compact] .reel-box { padding: 4px; }
   .machine[data-compact] .verdict { flex: 1; min-height: 0; padding: 4px 8px; gap: 6px; }
   .machine[data-compact] .verdict-name { font-size: 9px; }
   .machine[data-compact] .stock-name { font-size: 21px; }

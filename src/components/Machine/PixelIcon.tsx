@@ -34,7 +34,7 @@ const ICONS = {
 export type IconName = keyof typeof ICONS;
 
 // One path per icon: a run of lit pixels in a row becomes one rectangle
-const PATHS = Object.fromEntries(Object.entries(ICONS).map(([name, art]) => [
+export const ICON_PATHS = Object.fromEntries(Object.entries(ICONS).map(([name, art]) => [
   name,
   art.split("|").map((row, y) =>
     [...row.matchAll(/#+/g)].map(m => `M${m.index} ${y}h${m[0].length}v1h-${m[0].length}z`).join("")).join(""),
@@ -51,7 +51,7 @@ interface PixelIconProps {
 export function PixelIcon({ name, size = 16, color, className }: PixelIconProps) {
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 12 12" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true" focusable="false" style={{ color }}>
-      <path d={PATHS[name]} />
+      <path d={ICON_PATHS[name]} />
     </svg>
   );
 }

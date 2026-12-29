@@ -25,6 +25,9 @@
   --font-label: "Silkscreen", monospace;
   --font-read: "VT323", ui-monospace, monospace;
 
+  /* Pops a little past where it ends up */
+  --spring: cubic-bezier(0.3, 1.9, 0.5, 1);
+
   /* Pixel-stepped corners */
   --notch: 4px;
   --stepped: polygon(
@@ -98,3 +101,34 @@ svg { display: block; flex-shrink: 0; }
 .prose em { font-style: normal; color: var(--text1); }
 .fine { font-size: 17px; line-height: 1.3; color: var(--text2); }
 .link { color: var(--amber); text-decoration: underline; text-underline-offset: 3px; min-height: 24px; }
+
+/* ── How buttons press ────────────────────────────────────────────────────── */
+
+/* Each button is a cap standing in a dark well. The cap's front wall is
+   --depth tall. Pressing sinks the cap by --sink: the wall disappears into the
+   well, the legend rides down with it, and the hit area never moves. One that
+   latches stays part of the way down. main.tsx sets data-down (see pressFeel.ts),
+   so even the quickest tap shows. */
+.key, .channel, .arcade, .bank > button {
+  --depth: 5px; --sink: 0px; --pad: 1px;
+  position: relative; isolation: isolate; background: #050403; clip-path: var(--stepped);
+  padding-block: calc(var(--pad) + var(--sink)) calc(var(--pad) + var(--depth) - var(--sink));
+  transition: padding 0.22s var(--spring);
+}
+.key::before, .channel::before, .arcade::before, .bank > button::before {
+  content: ""; position: absolute; z-index: -1; inset: var(--sink) 0 0;
+  background: var(--cap); clip-path: var(--stepped);
+  box-shadow: inset 0 3px 0 var(--hi), inset 0 calc(var(--sink) - var(--depth)) 0 var(--lo);
+  transition: inset 0.22s var(--spring), box-shadow 0.22s var(--spring), filter 0.22s;
+}
+:is(.key, .channel, .arcade, .bank > button):is([aria-pressed="true"], [aria-expanded="true"]) { --sink: calc(var(--depth) * 0.5); }
+:is(.key, .channel, .arcade, .bank > button)[data-down]:not(:disabled) { --sink: calc(var(--depth) - 1px); }
+/* Down is a quick push, up is a spring */
+:is(.key, .channel, .arcade, .bank > button)[data-down], :is(.key, .channel, .arcade, .bank > button)[data-down]::before { transition-duration: 0.05s; transition-timing-function: ease-out; }
+[data-down]:not(:disabled)::before { filter: brightness(0.82); }
+/* The cap covers the button's own focus ring, so it wears the ring instead */
+:is(.key, .channel, .arcade, .bank > button):focus-visible { box-shadow: none !important; }
+:is(.key, .channel, .arcade, .bank > button):focus-visible::before { box-shadow: inset 0 0 0 2px #fff6dd, inset 0 0 0 4px #070605; }
+/* Flat things you press give a little too */
+:is(.brand, .guru, .editable, .drop-row, .link, .toc button) { transition: translate 0.18s var(--spring); }
+:is(.brand, .guru, .editable, .drop-row, .link, .toc button)[data-down]:not(:disabled) { translate: 0 2px; transition-duration: 0.05s; }

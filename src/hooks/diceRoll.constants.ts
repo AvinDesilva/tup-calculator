@@ -26,6 +26,7 @@ export const PACE_BURST         = 80;
 export const PACE_PER_SECOND    = 3;
 export const BATCH_REQUESTS     = 26;   // one full batch plus loading its winner
 export const BATCH_DELAY_MS     = 200;
+export const MIN_SPIN_MS        = 2500; // a pull always spins at least this long
 export const SCREEN_TIMEOUT_MS  = 10000;
 export const FULL_TIMEOUT_MS    = 12000;
 

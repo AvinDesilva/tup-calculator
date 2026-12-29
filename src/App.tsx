@@ -5,7 +5,7 @@ import { priceTargets } from "./lib/verdictCard/priceTargets.ts";
 import { stepGrowth, setGrowth } from "./lib/verdictCard/adjustGrowth.ts";
 import type { Mode, TUPResult, GrowthScenario, PriceMode } from "./lib/types.ts";
 
-import { Deck, Glass, Machine, Paytable, PixelIcon, Screen, useMachineLayout } from "./components/Machine";
+import { CoinDrop, Deck, Glass, Machine, Paytable, PixelIcon, Screen, useMachineLayout } from "./components/Machine";
 import { MarqueeTools } from "./components/Marquee";
 import { ReelUnit } from "./components/ReelUnit";
 import { Home } from "./components/Home";
@@ -188,7 +188,8 @@ export default function App() {
 
   const play = () => {
     // Without a company there are no figures to show, only the error
-    const shown = company && !loading ? result : null;
+    const spinning = loading || rollingDice;
+    const shown = company && !spinning ? result : null;
 
     const reels = (
       <ReelUnit
@@ -204,10 +205,10 @@ export default function App() {
     );
 
     const heading = <h1 className="sr-only">{company ? `${company}: time until payback` : "TUP Calculator: time until payback"}</h1>;
-    const errorPlate = error && !loading && !rollingDice && (
+    const errorPlate = error && !spinning && (
       <div className="verdict"><PixelIcon name="warning" size={24} color="var(--bad)" /><div className="verdict-text"><ErrorDisplay error={error} retryAfter={retryAfter} /></div></div>
     );
-    const progressPlate = (loading || rollingDice) && (
+    const progressPlate = spinning && (
       <div className="verdict"><div className="verdict-text">
         {rollingDice
           ? <RollProgress phrase={dicePhrase} stats={diceStatus?.kind === "rolling" ? diceStatus.stats : null} />
@@ -215,7 +216,7 @@ export default function App() {
       </div></div>
     );
 
-    const verdictPlate = shown && !rollingDice && (
+    const verdictPlate = shown && (
       <div className="verdict">
         <VerdictPlate result={shown} companyName={company} />
         <WatchlistButton ticker={ticker} isInWatchlist={isInWatchlist(ticker)} isAuthenticated={isAuthenticated} onToggle={toggleWatchlist} />
@@ -236,6 +237,8 @@ export default function App() {
       />
     ) : null;
 
+    const coins = <Glass label="Looking for a stock" fill><CoinDrop caption={loading ? fetchLog[fetchLog.length - 1] : undefined} /></Glass>;
+
     if (!hasSearched) {
       const search = <Home ticker={ticker} onTickerChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} />;
       const paytable = <Glass label="Paytable"><Paytable /></Glass>;
@@ -247,7 +250,7 @@ export default function App() {
           plates={[progressPlate, errorPlate].filter(Boolean).length}
           marquee={sign("Time until payback")}
           main={<>{heading}{reels}{progressPlate}{errorPlate}{!single && search}</>}
-          wing={sheet ?? (paytableShown ? paytable : search)}
+          wing={sheet ?? (spinning ? coins : paytableShown ? paytable : search)}
           deck={
             <Deck label="Machine" buttons={[
               { id: "odds", label: "Odds", icon: "filter", pressed: isFilterOpen, onPress: () => setIsFilterOpen(o => !o) },
@@ -290,26 +293,22 @@ export default function App() {
     const page = pageOf[activeTab] ?? "";
     const onPayout = activeTab === "analysis" && (page === "payout" || page === "signals");
 
-    const waiting = (
-      <Glass label="Progress">
-        {loading
-          ? <ol className="printout">{fetchLog.map((line, i) => <li key={i}>{line}</li>)}<li className="cursor" aria-hidden="true">_</li></ol>
-          : (
-            <div className="ticket">
-              <PixelIcon name="question" size={36} color="var(--amber)" />
-              <h2 className="title">Nothing on the reels</h2>
-              <p className="prose">Check the ticker and try again, or pull the lever for a random stock.</p>
-            </div>
-          )}
+    const waiting = spinning ? coins : (
+      <Glass label="No result">
+        <div className="ticket">
+          <PixelIcon name="question" size={36} color="var(--amber)" />
+          <h2 className="title">Nothing on the reels</h2>
+          <p className="prose">Check the ticker and try again, or pull the lever for a random stock.</p>
+        </div>
       </Glass>
     );
 
     return (
       <Machine
         {...machine}
-        busy={loading || rollingDice}
+        busy={spinning}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
-        compact={single && shown != null && !rollingDice && !sheet && !onPayout}
+        compact={single && shown != null && !sheet && !onPayout}
         marquee={marquee(<TickerSearch value={ticker} onChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} placeholder="Ticker" />)}
         main={
           <>

@@ -128,6 +128,8 @@ Dark pixel grunge. Component styles are CSS classes; inline styles are for value
 
 Icons are drawn as pixel grids by `PixelIcon`, and the detailed verdict symbols are `VerdictSymbol`.
 
+Buttons are raised caps that sink when pressed (`src/styles/base.css`). A new kind of button sets `--cap`, `--hi`, `--lo` and `--depth` and joins the selector list there; `src/lib/pressFeel.ts` marks the pressed one with `data-down`.
+
 Safari: don't let layout depend on `:has()` with siblings that come and go, and don't counter-rotate SVG text with CSS. Both broke there while working in Chromium. Use a data attribute, or work positions out in code (`MetricWheel`).
 
 Fonts are bundled with `@fontsource` (Press Start 2P, Silkscreen, VT323); production's CSP blocks fonts from `data:` URLs, so `vite.config.ts` never inlines them. All motion has a `prefers-reduced-motion` fallback.
