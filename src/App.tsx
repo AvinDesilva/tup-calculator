@@ -246,6 +246,7 @@ export default function App() {
       return (
         <Machine
           {...machine}
+          lever
           busy={rollingDice}
           plates={[progressPlate, errorPlate].filter(Boolean).length}
           marquee={sign("Time until payback")}
@@ -306,6 +307,7 @@ export default function App() {
     return (
       <Machine
         {...machine}
+        lever
         busy={spinning}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
         compact={single && shown != null && !sheet && !onPayout}

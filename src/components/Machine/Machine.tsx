@@ -17,14 +17,16 @@ interface MachineProps extends Pick<MachineState, "layout" | "short" | "motion">
   busy?: boolean;
   /** Shrinks the reels on a closed machine that needs its height for the glass. */
   compact?: boolean;
+  /** True when `main` holds the reels and lever: keeps that cabinet on the right. */
+  lever?: boolean;
 }
 
 /** The cabinet every screen of the site lives in. It fills the window exactly;
  *  anything longer than its glass is paged or scrolls inside it. */
-export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false }: MachineProps) {
+export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false, lever = false }: MachineProps) {
   return (
     <div className="wall">
-      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined}>
+      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined} data-lever={lever || undefined}>
         <header className="marquee plate">
           {marquee}
           <div className="bulbs" aria-hidden="true" />
