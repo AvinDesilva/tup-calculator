@@ -124,7 +124,7 @@ While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/c
 
 Deploying `dev` also installs `server/nginx.conf`, which is production's: a change to that file is live on both as soon as it reaches `dev`.
 
-`App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). When a company is found, `useReveal` brings it up in stages (reels, name and verdict, payout, glass); the coin game goes off as the reels start to land, and the deck stays lit throughout; pressing another deck button changes the channel with a short burst of static (`tuning`); a tap or key skips to the end. `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
+`App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). When a company is found, `useReveal` brings it up in stages (first reel, then the big glass while the other reels, name and verdict land, then payout); the coin game goes off as the reels start to land, and the deck stays lit throughout; pressing another deck button changes the channel with a short burst of static (`tuning`); a tap or key skips to the end. `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
 
 ### Styling
 

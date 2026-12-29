@@ -336,7 +336,7 @@
 .machine[data-reveal] .payout-growth { --nth: 3; }
 .machine[data-reveal] .signals > * { --nth: 4; }
 .machine[data-reveal] .signals > :nth-child(n + 2) { --nth: 5; }
-.machine[data-reveal="glass"] .bay-wing .glass-content { animation: power-on 0.36s steps(6) backwards; }
+.machine[data-reveal="glass"] .bay-wing .glass-content { animation: power-on 0.2s steps(4) backwards; }
 
 /* The coin game goes off like an old television: a line, then a dot, then dark */
 .switched-off { position: relative; flex: 1; }
