@@ -324,3 +324,10 @@
   /* Still reels would look like a result, so while loading they are blank */
   .reels[data-spinning] .reel-cell { visibility: hidden; }
 }
+
+/* Upright phones: a long company name gives way, so the payout below keeps its last row */
+@media (min-width: 360px) and (orientation: portrait) {
+  .machine[data-layout="single"] .verdict-sub:has(.verdict-rest) { display: flex; gap: 0.4em; white-space: nowrap; }
+  .machine[data-layout="single"] .verdict-sub b { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .machine[data-layout="single"] .verdict-rest { flex-shrink: 0; }
+}
