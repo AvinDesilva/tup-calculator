@@ -225,8 +225,9 @@ export default function App() {
   const play = () => {
     // Without a company there are no figures to show, only the error
     const landed = found ? result : null;
-    // The glass stays dark while the reels land and the verdict comes up
-    const shown = reveal === "landing" || reveal === "payout" ? null : landed;
+    // The glass comes on with the first number, while the other reels still turn
+    const shown = reveal === "landing" ? null : landed;
+    const figures = reveal === "landing" || reveal === "glass" ? null : landed;
 
     const reels = <ReelUnit faces={reelFaces(hasSearched ? landed : null)} spinning={spinning} />;
     const lever = (
@@ -351,7 +352,7 @@ export default function App() {
         reveal={reveal}
         tuning={tuning}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
-        compact={single && shown != null && !sheet && !onPayout}
+        compact={single && landed != null && !sheet && !onPayout}
         marquee={marquee(<TickerSearch value={ticker} onChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} placeholder="Ticker" />)}
         main={
           <>
@@ -360,10 +361,10 @@ export default function App() {
             {progressPlate}
             {errorPlate}
             {verdictPlate}
-            {!single && landed && reveal !== "landing" && (machine.short || machine.cramped
+            {!single && figures && (machine.short || machine.cramped
               ? <Screen title="Payout" pages={payoutPages} page={payoutPage} onPageChange={setPayoutPage} />
               : <Glass label="Payout"><div className="stack">{payout("all")}{earlier}{disclaimer}</div></Glass>)}
-            {!single && (!landed || reveal === "landing") && <Glass label="Paytable"><Paytable /></Glass>}
+            {!single && !figures && <Glass label="Paytable"><Paytable /></Glass>}
           </>
         }
         wing={sheet ?? (playing ? coins : shown ? (
