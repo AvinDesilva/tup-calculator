@@ -58,6 +58,7 @@ export default function App() {
   const [authModalTab, setAuthModalTab] = useState<"login" | "register">("login");
   const [priceMode, setPriceMode] = useState<PriceMode>("adj");
   const [activeTab, setActiveTab] = useState<Tab>("analysis");
+  const [tuning, setTuning] = useState(false);
   const [pageOf, setPageOf] = useState<Partial<Record<Tab, string>>>({});
   const [payoutPage, setPayoutPage] = useState("payout");
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
@@ -67,6 +68,12 @@ export default function App() {
     [inp, mode, priceMode],
   );
   const targets = useMemo(() => priceTargets(inp, result, priceMode), [inp, result, priceMode]);
+
+  useEffect(() => {
+    if (!tuning) return;
+    const timer = setTimeout(() => setTuning(false), 320);
+    return () => clearTimeout(timer);
+  }, [tuning, activeTab]);
 
   // Load watchlist when authenticated
   const refreshWatchlist = useCallback(() => {
@@ -316,6 +323,7 @@ export default function App() {
         lever={lever}
         busy={spinning}
         reveal={reveal}
+        tuning={tuning}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
         compact={single && shown != null && !sheet && !onPayout}
         marquee={marquee(<TickerSearch value={ticker} onChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} placeholder="Ticker" />)}
@@ -352,7 +360,7 @@ export default function App() {
             // Lit through a spin too: a press then picks the page the next stock opens on
             disabled: !spinning && !landed,
             pressed: (spinning || landed != null) && !sheet && activeTab === t.id,
-            onPress: () => { setActiveTab(t.id); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
+            onPress: () => { if (shown && (sheet || activeTab !== t.id)) setTuning(true); setActiveTab(t.id); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
           }))} />
         }
       />

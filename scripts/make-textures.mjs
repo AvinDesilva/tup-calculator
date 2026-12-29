@@ -74,3 +74,13 @@ texture("wall", 21, (put, rnd) => {
   for (let i = 0; i < 6; i++) blotch(put, rnd, 5 + rnd() * 9, [[10, 8, 7, 255], [22, 15, 11, 255]]);
   speckle(put, rnd, 260, [[34, 28, 23, 255], [6, 5, 5, 255]]);
 });
+
+// Between two channels: short dashes of warm grey, as on an old television
+texture("static", 33, (put, rnd) => {
+  for (let y = 0; y < SIZE; y++) {
+    for (let x = 0; x < SIZE;) {
+      const v = 14 + Math.floor(rnd() ** 2 * 8) * 22;
+      for (let run = 1 + Math.floor(rnd() * 3); run > 0 && x < SIZE; run--, x++) put(x, y, [v + 6, v, v - 8, 255]);
+    }
+  }
+});
