@@ -130,6 +130,9 @@
 
 .chart { flex: 1 1 0; min-height: 0; min-width: 0; }
 .chart path, .chart line, .chart rect { shape-rendering: crispEdges; }
+.chart .traces * { shape-rendering: auto; }
+.dust { fill: rgba(239, 227, 200, 0.2); animation: dust 4.6s ease-out backwards; }
+@keyframes dust { from { opacity: 0; transform: translate(-6px, 12px); } 30% { opacity: 1; } }
 .chart-tip { background: #070605; border: 3px solid #6b5d4b; padding: 6px 10px; font-size: 19px; line-height: 1.2; pointer-events: none; }
 .graph { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 

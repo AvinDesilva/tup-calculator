@@ -10,20 +10,16 @@ interface GraphLegendProps {
   showSma: boolean;
   setShowSma: React.Dispatch<React.SetStateAction<boolean>>;
   sma200: number;
-  introScenario?: GrowthScenario | null;
-  introPending?: boolean;
-  onIntroCancel?: () => void;
 }
 
 const lit = (color: string) => ({ "--lit": color, color }) as CSSProperties;
 
 /** The line switches under the graph. Each is lettered in its line's colour. */
-export function GraphLegend({ showScenarios, growthScenario, onScenarioChange, showSma, setShowSma, sma200, introScenario, introPending, onIntroCancel }: GraphLegendProps) {
-  const active = introPending ? null : (introScenario ?? growthScenario);
+export function GraphLegend({ showScenarios, growthScenario, onScenarioChange, showSma, setShowSma, sma200 }: GraphLegendProps) {
   return (
     <div className="bank" role="group" aria-label={showScenarios ? "Projection scenario" : "Graph lines"}>
       {showScenarios && (["bear", "base", "bull"] as const).map(key => (
-        <button key={key} type="button" onClick={() => { onIntroCancel?.(); onScenarioChange?.(key); }} aria-pressed={active === key} aria-label={`${key} scenario`} style={lit(COLORS[key])}>
+        <button key={key} type="button" onClick={() => onScenarioChange?.(key)} aria-pressed={growthScenario === key} aria-label={`${key} scenario`} style={lit(COLORS[key])}>
           {key}
         </button>
       ))}

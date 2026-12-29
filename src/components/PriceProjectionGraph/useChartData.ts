@@ -39,7 +39,7 @@ export function useChartData(
   rollingDice: boolean,
   lifecycleStage: LifecycleStage | null | undefined,
   dividendYield: number | undefined,
-): { chartData: ChartPoint[]; todayLabel: string; chartKey: string; yDomain: [number, number] } {
+): { chartData: ChartPoint[]; chartKey: string; yDomain: [number, number] } {
   const chartData = useMemo<ChartPoint[]>(() => {
     if (currentPrice <= 0) return [];
 
@@ -140,9 +140,6 @@ export function useChartData(
     return [...historical, joinPoint, ...projectionPoints];
   }, [priceHistory, currentPrice, rates, viewYears, lifecycleStage, dividendYield]);
 
-  // Label of the "today" join point — used for the reference line
-  const todayLabel = useMemo(() => formatMonthLabel(toDateStr(new Date())), []);
-
   // Only update the chart key (and replay animations) when dice is NOT rolling.
   // useReducer lets us dispatch from useEffect without triggering react-hooks/set-state-in-effect.
   const [chartKey, dispatchChartKey] = useReducer(
@@ -170,5 +167,5 @@ export function useChartData(
     return [Math.max(0, min - pad), max + pad];
   }, [chartData]);
 
-  return { chartData, todayLabel, chartKey, yDomain };
+  return { chartData, chartKey, yDomain };
 }
