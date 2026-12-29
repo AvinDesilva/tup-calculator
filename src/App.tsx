@@ -193,7 +193,7 @@ export default function App() {
   const play = () => {
     // Without a company there are no figures to show, only the error
     const landed = found ? result : null;
-    // The glass keeps its coins until the reels and the verdict have had their turn
+    // The glass stays dark while the reels land and the verdict comes up
     const shown = reveal === "landing" || reveal === "payout" ? null : landed;
 
     const reels = <ReelUnit faces={reelFaces(hasSearched ? landed : null)} spinning={spinning} />;
@@ -299,7 +299,8 @@ export default function App() {
     const page = pageOf[activeTab] ?? "";
     const onPayout = activeTab === "analysis" && (page === "payout" || page === "signals");
 
-    const waiting = spinning || landed ? coins : (
+    const dark = <Glass label="Loading" fill><div className="switched-off" /></Glass>;
+    const waiting = spinning ? coins : landed ? dark : (
       <Glass label="No result">
         <div className="ticket">
           <PixelIcon name="question" size={36} color="var(--amber)" />
@@ -332,7 +333,7 @@ export default function App() {
           </>
         }
         wing={sheet ?? (shown ? (
-          <Suspense fallback={coins}><ResultScreen
+          <Suspense fallback={dark}><ResultScreen
             data={data}
             result={shown}
             tab={activeTab}
@@ -347,9 +348,11 @@ export default function App() {
         ) : waiting)}
         deck={
           <Deck label="Results" buttons={TABS.map(t => ({
-            id: t.id, label: t.label, icon: t.id, disabled: !shown,
-            pressed: shown != null && !sheet && activeTab === t.id,
-            onPress: () => { setActiveTab(t.id); setIsFilterOpen(false); if (sheet) cancelDice(); },
+            id: t.id, label: t.label, icon: t.id,
+            // Lit through a spin too: a press then picks the page the next stock opens on
+            disabled: !spinning && !landed,
+            pressed: (spinning || landed != null) && !sheet && activeTab === t.id,
+            onPress: () => { setActiveTab(t.id); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
           }))} />
         }
       />
