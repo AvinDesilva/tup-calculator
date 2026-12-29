@@ -233,10 +233,17 @@ export function useTickerFetch(): UseTickerFetchReturn {
         batchSize: BATCH_SIZE,
         batchDelay: () => Math.max(BATCH_DELAY_MS, fmpPacer.waitFor(BATCH_REQUESTS)),
       });
+      // A stock can turn up at once, but a pull should still feel like a spin.
+      // Until it is shown it doesn't count as seen: the pull can still be stopped.
+      const found = outcome.kind === "match" ? { ticker: outcome.ticker, payback: diceMemory.seenPayback(outcome.ticker) } : null;
+      if (found) diceMemory.forgetSeen([found.ticker]);
       diceMemory.save();
-      // A stock can turn up at once, but a pull should still feel like a spin
       await new Promise(done => setTimeout(done, MIN_SPIN_MS - (performance.now() - startedAt)));
       if (isCancelled()) return;
+      if (found) {
+        diceMemory.markSeen(found.ticker, found.payback);
+        diceMemory.save();
+      }
       const { stats } = outcome;
 
       switch (outcome.kind) {

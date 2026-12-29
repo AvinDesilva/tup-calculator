@@ -16,7 +16,8 @@ function formatDate(dateStr: string): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr.slice(0, 10);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })
+    .replace(" ", "\u00a0"); // a narrow table may break it before the year only
 }
 
 function formatValue(val: number): string {
@@ -122,7 +123,7 @@ function TradeRow({ trade }: { trade: InsiderTrade }) {
 export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTradingTableProps) {
   const [windowDays, setWindowDays] = useState<180 | 730>(180);
   const [page, setPage] = useState(0);
-  const [ref, perPage] = useRowsThatFit(ROW, HEADINGS, 1);
+  const [ref, perPage] = useRowsThatFit(ROW, HEADINGS, 2);
 
   // Reset page when underlying data changes (new ticker searched)
   const [prevFetchedAt, setPrevFetchedAt] = useState(fetchedAt);
@@ -180,7 +181,7 @@ export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTrading
     <div className="graph">
       <div className="row" style={{ borderBottom: 0, padding: 0 }}>
         <h3 className="label">
-          Insiders{hasData && <>: <span style={{ color: C.good }}>{buys} {buys === 1 ? "buy" : "buys"}</span>, {sells} {sells === 1 ? "sell" : "sells"}{disc > 0 && <span style={{ color: C.warn }}>, {disc} discretionary</span>}</>}
+          Insiders{hasData && <>: <span style={{ color: C.good }}>{buys} {buys === 1 ? "buy" : "buys"}</span>, {sells} {sells === 1 ? "sell" : "sells"}{disc > 0 && <span className="wide-only" style={{ color: C.warn }}>, {disc} discretionary</span>}</>}
         </h3>
         <div className="bank" role="group" aria-label="Trades from the last">
           <button type="button" aria-pressed={windowDays === 180} aria-label="6 months" onClick={() => { setWindowDays(180); setPage(0); }}>6m</button>
@@ -189,7 +190,7 @@ export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTrading
       </div>
 
       {hasCluster && (
-        <div className="notice" style={{ color: C.bad, paddingBlock: 4 }}><PixelIcon name="warning" size={18} /><p>Cluster alert: several insiders sold within 30 days</p></div>
+        <div className="notice" style={{ color: C.bad, paddingBlock: 4 }}><PixelIcon name="warning" size={18} /><p>Cluster<span className="wide-only"> alert</span>: 3+ sold in 30 days</p></div>
       )}
 
       {loading && <p className="prose" role="status">Loading insider trades…</p>}
@@ -217,7 +218,7 @@ export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTrading
             </table>
           </div>
           {totalPages > 1 && <Stepper unit="page of trades" index={safePage} count={totalPages} onChange={setPage}>Page {safePage + 1} of {totalPages}</Stepper>}
-          <p className="fine">P purchase, S sell, S·OE sell on option exercise. <span style={{ color: C.accent }}>Gold role</span> = C-suite.</p>
+          <p className="fine">P purchase, S sell, S·OE <span className="wide-only">sell </span>on option<span className="wide-only"> exercise. <span style={{ color: C.accent }}>Gold role</span> = C-suite.</span></p>
         </>
       )}
     </div>

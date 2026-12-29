@@ -250,7 +250,7 @@
 .cursor { animation: blink 0.8s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 .data-table.is-insiders td { height: 46px; white-space: nowrap; padding-inline: 4px; }
-@container glass (max-width: 400px) { .data-table.is-insiders { font-size: 18px; } .data-table.is-insiders .fine { font-size: 16px; } }
+@container glass (max-width: 400px) { .data-table.is-insiders { font-size: 18px; } .data-table.is-insiders .fine { font-size: 16px; } .data-table.is-insiders td:first-child { white-space: normal; width: 3.4em; } .data-table.is-insiders :is(td, th) { padding-inline: 2px; } }
 .manual > .prose + .prose { margin-top: 0; }
 .paytable { display: flex; flex-direction: column; gap: 12px; }
 @container glass (min-width: 620px) {
