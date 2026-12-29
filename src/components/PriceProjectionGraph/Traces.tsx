@@ -9,7 +9,9 @@ import type { Spot } from "./trace.ts";
 
 type LineKey = "sma" | "historical" | GrowthScenario;
 
-const SWEEP_MS = 2400;
+/** The spark crosses the past at a steady speed, then shoots through the forecasts. */
+const PAST_MS = 1200;
+const FORECAST_MS = 450;
 const FADE_MS = 350;
 /** Wide and faint to narrow and bright: strokes, because SVG blurs are slow on phones. */
 const HALO = [[12, 0.07], [8, 0.12], [5, 0.24]] as const;
@@ -29,8 +31,7 @@ interface TracesProps {
 }
 
 /**
- * The lines on the price graph, drawn in light: a spark runs across at a steady
- * speed with an upright line through it and leaves the glowing price behind. At
+ * The lines on the price graph, drawn in light: a spark runs across with an upright line through it and leaves the glowing price behind. At
  * today it splits, one spark for each forecast.
  */
 export function Traces({ data, chosen, showSma, sweepKey, skip }: TracesProps) {
@@ -74,6 +75,10 @@ export function Traces({ data, chosen, showSma, sweepKey, skip }: TracesProps) {
   });
 
   const ready = lines != null;
+  /** Where today is across the graph, 0 to 1. */
+  const split = data.filter(p => p.historical != null).length > 1
+    ? data.reduce((last, p, i) => p.historical != null ? i : last, 0) / (data.length - 1)
+    : 0;
   useEffect(() => {
     if (!ready) return;
     if (skip || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -85,7 +90,10 @@ export function Traces({ data, chosen, showSma, sweepKey, skip }: TracesProps) {
     const start = performance.now();
     const tick = (now: number) => {
       const ms = Math.max(0, now - start);
-      progress.current = ms < SWEEP_MS ? ms / SWEEP_MS : Math.min(2, 1 + (ms - SWEEP_MS) / FADE_MS);
+      const end = PAST_MS + (split < 1 ? FORECAST_MS : 0);
+      progress.current = ms < PAST_MS ? split * ms / PAST_MS
+        : ms < end ? split + (1 - split) * (ms - PAST_MS) / FORECAST_MS
+        : Math.min(2, 1 + (ms - end) / FADE_MS);
       draw.current();
       if (progress.current < 2) frame = requestAnimationFrame(tick);
     };
@@ -93,7 +101,7 @@ export function Traces({ data, chosen, showSma, sweepKey, skip }: TracesProps) {
     draw.current();
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [ready, sweepKey, skip]);
+  }, [ready, sweepKey, skip, split]);
 
   if (!plot || !lines) return null;
 
