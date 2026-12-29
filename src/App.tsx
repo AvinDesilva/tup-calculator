@@ -1,26 +1,24 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { Suspense, useState, useMemo, useCallback, useEffect, useRef } from "react";
 
 import { calcTUP } from "./lib/verdictCard/calcTUP.ts";
 import { priceTargets } from "./lib/verdictCard/priceTargets.ts";
 import { stepGrowth, setGrowth } from "./lib/verdictCard/adjustGrowth.ts";
 import type { Mode, TUPResult, GrowthScenario, PriceMode } from "./lib/types.ts";
 
-import { CoinDrop, Deck, Glass, Machine, Paytable, PixelIcon, Screen, useMachineLayout } from "./components/Machine";
+import { CoinDrop, Deck, Glass, Machine, Paytable, PixelIcon, Screen, useMachineLayout, useReveal } from "./components/Machine";
 import { MarqueeTools } from "./components/Marquee";
 import { LeverRail, ReelUnit } from "./components/ReelUnit";
 import { Home } from "./components/Home";
 import { PayoutPanel, VerdictPlate, reelFaces } from "./components/VerdictCard";
-import { ResultScreen, TABS } from "./components/Results";
+import { TABS } from "./components/Results";
 import type { Tab } from "./components/Results";
 import { DiceFilterBar } from "./components/DiceFilterBar";
 import { EarlierPulls, RollProgress, RollTicket } from "./components/RollMessages";
 import { TickerSearch } from "./components/TickerSearch";
 import { ErrorDisplay } from "./components/primitives";
-import { MethodologyPage } from "./components/MethodologyPage";
-import { IntegrationGuide } from "./components/IntegrationGuide";
+import { IntegrationGuide, MethodologyPage, ResultScreen, WatchlistPage } from "./lazyParts.ts";
 import { useTickerFetch } from "./hooks/useTickerFetch.ts";
 import { AuthModal } from "./components/Auth";
-import { WatchlistPage } from "./components/Watchlist/WatchlistPage.tsx";
 import { WatchlistButton } from "./components/Watchlist/WatchlistButton.tsx";
 import { SignupPrompt } from "./components/SignupPrompt/SignupPrompt.tsx";
 import { CurrencyContext } from "./contexts/CurrencyContext.ts";
@@ -186,12 +184,17 @@ export default function App() {
   );
   const sign = (text: string) => marquee(<span className="brand-long">{text}</span>);
 
+  const spinning = loading || rollingDice;
+  const found = hasSearched && company !== "" && !spinning && result != null;
+  const reveal = useReveal(found, !single);
+
   const play = () => {
     // Without a company there are no figures to show, only the error
-    const spinning = loading || rollingDice;
-    const shown = company && !spinning ? result : null;
+    const landed = found ? result : null;
+    // The glass keeps its coins until the reels and the verdict have had their turn
+    const shown = reveal === "landing" || reveal === "payout" ? null : landed;
 
-    const reels = <ReelUnit faces={reelFaces(hasSearched ? shown : null)} spinning={spinning} />;
+    const reels = <ReelUnit faces={reelFaces(hasSearched ? landed : null)} spinning={spinning} />;
     const lever = (
       <LeverRail
         loading={loading}
@@ -216,9 +219,9 @@ export default function App() {
       </div></div>
     );
 
-    const verdictPlate = shown && (
+    const verdictPlate = landed && (
       <div className="verdict">
-        <VerdictPlate result={shown} companyName={company} />
+        <VerdictPlate result={landed} companyName={company} />
         <WatchlistButton ticker={ticker} isInWatchlist={isInWatchlist(ticker)} isAuthenticated={isAuthenticated} onToggle={toggleWatchlist} />
       </div>
     );
@@ -267,10 +270,10 @@ export default function App() {
       );
     }
 
-    const payout = (show: "all" | "controls" | "signals") => shown && (
+    const payout = (show: "all" | "controls" | "signals") => landed && (
       <PayoutPanel
         show={show}
-        result={shown}
+        result={landed}
         currentPrice={inp.currentPrice}
         targets={targets}
         onGrowthStep={handleGrowthStep}
@@ -294,7 +297,7 @@ export default function App() {
     const page = pageOf[activeTab] ?? "";
     const onPayout = activeTab === "analysis" && (page === "payout" || page === "signals");
 
-    const waiting = spinning ? coins : (
+    const waiting = spinning || landed ? coins : (
       <Glass label="No result">
         <div className="ticket">
           <PixelIcon name="question" size={36} color="var(--amber)" />
@@ -309,6 +312,7 @@ export default function App() {
         {...machine}
         lever={lever}
         busy={spinning}
+        reveal={reveal}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
         compact={single && shown != null && !sheet && !onPayout}
         marquee={marquee(<TickerSearch value={ticker} onChange={setTicker} onSelect={playTicker} onSubmit={() => handleFetch()} placeholder="Ticker" />)}
@@ -319,14 +323,14 @@ export default function App() {
             {progressPlate}
             {errorPlate}
             {verdictPlate}
-            {!single && shown && (machine.short || machine.cramped
+            {!single && landed && reveal !== "landing" && (machine.short || machine.cramped
               ? <Screen title="Payout" pages={payoutPages} page={payoutPage} onPageChange={setPayoutPage} />
               : <Glass label="Payout"><div className="stack">{payout("all")}{earlier}{disclaimer}</div></Glass>)}
-            {!single && !shown && <Glass label="Paytable"><Paytable /></Glass>}
+            {!single && (!landed || reveal === "landing") && <Glass label="Paytable"><Paytable /></Glass>}
           </>
         }
         wing={sheet ?? (shown ? (
-          <ResultScreen
+          <Suspense fallback={coins}><ResultScreen
             data={data}
             result={shown}
             tab={activeTab}
@@ -337,7 +341,7 @@ export default function App() {
             wheelBeside={machine.layout === "tall"}
             onScenarioChange={onScenarioChange}
             onShowGrowthLimit={() => openView("manual", "growth-limit")}
-          />
+          /></Suspense>
         ) : waiting)}
         deck={
           <Deck label="Results" buttons={TABS.map(t => ({
@@ -358,6 +362,7 @@ export default function App() {
       </div>
 
       {view === "play" && play()}
+      <Suspense fallback={<div className="wall" />}>
       {view === "manual" && <MethodologyPage key={manualPage} machine={machine} marquee={sign("Manual")} openAt={manualPage} onBack={backToPlay} />}
       {view === "guide" && <IntegrationGuide machine={machine} marquee={sign("AI guide")} onBack={backToPlay} />}
       {view === "watchlist" && (
@@ -370,6 +375,7 @@ export default function App() {
           onRemove={t => { watchlistApi.removeFromWatchlist(t).then(refreshWatchlist).catch(() => {}); }}
         />
       )}
+      </Suspense>
 
       <AuthModal isOpen={showAuthModal} onClose={closeAuth} initialTab={authModalTab} />
       {shouldShowPrompt && <SignupPrompt onCreateAccount={openRegister} onDismiss={dismissPrompt} />}

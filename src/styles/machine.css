@@ -214,7 +214,7 @@
 .reels { --size: 62px; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #070605; padding: 4px; }
 .reel { position: relative; overflow: hidden; height: calc(var(--size) * 1.5); background: linear-gradient(180deg, #6d6452, #e9dcbc 30% 70%, #6d6452); }
 .reel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 6, 5, 0.85), transparent 34% 66%, rgba(7, 6, 5, 0.85)); }
-.reel-strip { margin-top: calc(var(--size) * 0.25); transform: translateY(calc(var(--cell) * -100% / var(--cells))); transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); animation: reel-stop 0.9s var(--stop) cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
+.reel-strip { margin-top: calc(var(--size) * 0.25); transform: translateY(calc(var(--cell) * -100% / var(--cells))); transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); animation: reel-spin 0.26s linear var(--turns), reel-stop 0.8s calc(var(--turns) * 0.26s) cubic-bezier(0.2, 1.25, 0.4, 1); }
 .reel-cell { height: var(--size); display: flex; align-items: center; justify-content: center; font: 400 calc(var(--size) * 0.66)/1 var(--font-title); color: #6f6551; padding-left: 0.08em; }
 .reel-cell[data-landed] { color: #1a1410; }
 .reel-cell[data-dim] { opacity: 0.3; }
@@ -308,6 +308,32 @@
 
 .gauge { height: 8px; background: #050403; margin-top: 6px; }
 .gauge > span { display: block; height: 100%; transition: width 0.7s steps(12); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+
+/* ── A company coming up ──────────────────────────────────────────────────── */
+
+/* One part after another. useReveal() sets the stages and their length */
+.machine[data-reveal] .stock-name { animation: type-in 0.32s 0.85s steps(14) backwards; }
+.machine[data-reveal] .verdict-line { animation: stamp 0.2s 1.2s steps(4) backwards; }
+.machine[data-reveal] :is(.verdict-icon, .verdict > svg) { animation: stamp 0.2s 1.2s steps(4) backwards; }
+.machine[data-reveal] .gauge > span { animation: fill-up 0.35s 1.4s steps(10) backwards; }
+.machine[data-reveal] .verdict > button { animation: come-on 0.2s 1.6s steps(3) backwards; }
+.machine[data-reveal] .bay-main :is(.payout .row, .payout-growth, .signals > *) { animation: type-in 0.22s calc(var(--nth, 0) * 0.13s) steps(8) backwards; }
+.machine[data-reveal] .payout .row:nth-child(2) { --nth: 1; }
+.machine[data-reveal] .payout .row:nth-child(3) { --nth: 2; }
+.machine[data-reveal] .payout-growth { --nth: 3; }
+.machine[data-reveal] .signals > * { --nth: 4; }
+.machine[data-reveal] .signals > :nth-child(n + 2) { --nth: 5; }
+.machine[data-reveal="glass"] .bay-wing .glass-content { animation: power-on 0.36s steps(6) backwards; }
+.machine[data-reveal="glass"] .deck .arcade { animation: light-up 0.18s calc(var(--nth, 0) * 0.09s) steps(3) backwards; }
+.arcade:nth-child(2) { --nth: 1; } .arcade:nth-child(3) { --nth: 2; } .arcade:nth-child(4) { --nth: 3; } .arcade:nth-child(5) { --nth: 4; }
+
+@keyframes type-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.verdict-line { transform-origin: 0 50%; }
+
+@keyframes stamp { 0% { opacity: 0; transform: scale(1.6); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes fill-up { from { width: 0; } }
+@keyframes come-on { from { opacity: 0; } }
+@keyframes light-up { from { filter: brightness(0.4); } 60% { filter: brightness(1.7); } }
 
 /* ── Deck ─────────────────────────────────────────────────────────────────── */
 

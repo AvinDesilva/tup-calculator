@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { MachineState } from "./useMachineLayout.ts";
+import type { RevealStage } from "./useReveal.ts";
 
 interface MachineProps extends Pick<MachineState, "layout" | "short" | "motion"> {
   marquee: ReactNode;
@@ -17,6 +18,8 @@ interface MachineProps extends Pick<MachineState, "layout" | "short" | "motion">
   busy?: boolean;
   /** Shrinks the reels on a closed machine that needs its height for the glass. */
   compact?: boolean;
+  /** Which part of a new company is coming up. */
+  reveal?: RevealStage;
   /** The arm and its key, on the right side of the machine. With one, the main
    *  cabinet is on the right too, next to it. */
   lever?: ReactNode;
@@ -24,10 +27,10 @@ interface MachineProps extends Pick<MachineState, "layout" | "short" | "motion">
 
 /** The cabinet every screen of the site lives in. It fills the window exactly;
  *  anything longer than its glass is paged or scrolls inside it. */
-export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false, lever }: MachineProps) {
+export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false, reveal = "done", lever }: MachineProps) {
   return (
     <div className="wall">
-      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined} data-lever={lever ? true : undefined}>
+      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined} data-reveal={reveal === "done" ? undefined : reveal} data-lever={lever ? true : undefined}>
         <header className="marquee plate">
           {marquee}
           <div className="bulbs" aria-hidden="true" />

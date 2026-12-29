@@ -216,11 +216,15 @@
 
 /* ── Hatches: sign-in and the sign-up ticket ──────────────────────────────── */
 
-.shade { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 8px; background: rgba(4, 3, 3, 0.8); }
-.hatch { position: relative; width: 100%; max-width: 420px; max-height: 100%; padding: 12px; display: flex; flex-direction: column; animation: hatch 0.3s steps(6) both; }
+.shade { position: fixed; inset: 0; z-index: 10000; display: flex; align-items: center; justify-content: center; padding: 8px; background: rgba(4, 3, 3, 0.8); animation: come-on 0.12s both; }
+/* Kept ready, but not there for anyone yet */
+.shade[data-closed], .shade[data-closed] * { visibility: hidden; animation: none; }
+.hatch { position: relative; width: 100%; max-width: 420px; max-height: 100%; padding: 12px; display: flex; flex-direction: column; animation: hatch 0.16s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
 .hatch .glass { flex: 0 1 auto; display: flex; flex-direction: column; }
 .hatch .glass-body { height: auto; min-height: 0; }
-@keyframes hatch { from { transform: translateY(40px); opacity: 0; } }
+@keyframes hatch { from { transform: translateY(16px); opacity: 0; } }
+/* Google swaps its button while loading; the fixed height keeps the pop-up still */
+.google-key { height: 44px; display: flex; justify-content: center; overflow: hidden; color-scheme: dark; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field input { height: 46px; padding: 0 12px; background: #070605; border: 3px solid #4b4135; font-size: 22px; }
 .field input:focus { border-color: var(--amber); }

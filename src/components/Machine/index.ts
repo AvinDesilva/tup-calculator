@@ -15,3 +15,4 @@ export { VERDICT_SYMBOL } from "./verdictSymbol.ts";
 export { useMachineLayout } from "./useMachineLayout.ts";
 export { useRowsThatFit } from "./useRowsThatFit.ts";
 export type { MachineLayout, MachineState } from "./useMachineLayout.ts";
+export { useReveal } from "./useReveal.ts";
