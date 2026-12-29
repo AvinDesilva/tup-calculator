@@ -268,3 +268,11 @@
   .paytable .notice { font-size: 22px; align-items: center; padding: 14px 18px; }
   .paytable .notice img { width: 64px; height: 64px; margin: 0 8px 0 0; }
 }
+/* The lower glass is wide but not tall: every verdict shows without scrolling */
+@media (max-height: 999px) {
+  .machine[data-layout="tall"] .paytable { gap: 8px; }
+  .machine[data-layout="tall"] .paytable .prose { font-size: 20px; line-height: 1.2; }
+  .machine[data-layout="tall"] .paytable .data-table { font-size: 24px; }
+  .machine[data-layout="tall"] .paytable .data-table td { height: 38px; }
+  .machine[data-layout="tall"] .paytable .data-table img { width: 32px; height: 32px; }
+}

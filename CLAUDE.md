@@ -114,7 +114,7 @@ The whole site is one slot machine (`src/components/Machine/Machine.tsx`): a mar
 
 The lever is always on the right edge of the machine, at every size, in its own rail (`LeverRail`): `lever` on `Machine` adds the rail and puts the main cabinet on the right. The arm is drawn from one number, `--pull`; it swings down on a pull and slings straight back up while the reels turn. Pages without a lever (manual, guide, watchlist) keep it on the left.
 
-The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
+The page itself never scrolls. Its height is `--full` (`base.css`), not `100dvh`: opened from the Home Screen, iOS leaves the status bar's height out of `100dvh`. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 669×951 (upright from the Home Screen, insets 82 and 34), 390×664, 320×568, 1280×665 and 1440×900.
 
 The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there. The metric wheel (`MetricWheel`) is drawn in the same light, by a sonar sweep that goes round once. They share `src/lib/glow.ts`.
 

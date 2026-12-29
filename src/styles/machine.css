@@ -2,15 +2,16 @@
 
 .wall {
   position: relative;
-  height: 100dvh;
+  height: var(--full);
   /* Below this the page scrolls, so nothing is lost when text is zoomed far in */
   min-height: 330px;
   display: flex; align-items: center; justify-content: center;
   background: radial-gradient(ellipse at 50% 30%, transparent 20%, rgba(0, 0, 0, 0.72) 90%), url("../assets/wall.png") 0 0 / 192px;
   image-rendering: pixelated;
+  /* The home indicator fills only the lower part of its inset */
   padding:
     max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
-    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+    max(4px, calc(env(safe-area-inset-bottom) - 14px)) max(4px, env(safe-area-inset-left));
 }
 
 .machine {
@@ -435,7 +436,7 @@
 
 /* Browser bars and the home bar take height from an open phone: the reels give
    it back, so the payout below still shows whole */
-.machine[data-layout="wide"] .reels { --size: clamp(38px, calc(62px - (585px - 100dvh + env(safe-area-inset-top) + env(safe-area-inset-bottom)) * 0.66), 62px); --symbol: min(64px, calc(var(--size) * 1.1)); }
+.machine[data-layout="wide"] .reels { --size: clamp(38px, calc(62px - (585px - var(--full) + env(safe-area-inset-top) + env(safe-area-inset-bottom)) * 0.66), 62px); --symbol: min(64px, calc(var(--size) * 1.1)); }
 @media (max-width: 1099px) {
   .machine[data-layout="wide"] .verdict-icon { display: none; }
   .machine[data-layout="wide"] .verdict-name { font-size: 12px; }
