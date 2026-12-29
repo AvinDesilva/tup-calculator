@@ -338,6 +338,26 @@
 @keyframes fill-up { from { width: 0; } }
 @keyframes come-on { from { opacity: 0; } }
 
+/* Another deck button changes the channel: a burst of static, then the new picture rolls into place.
+   The page is new on the glass each time, so this starts afresh with it. */
+.machine[data-tuning] .bay-wing .glass::before {
+  background: linear-gradient(180deg, transparent, rgba(255, 246, 221, 0.4) 45%, rgba(255, 246, 221, 0.4) 55%, transparent) 0 0 / 100% 40% no-repeat, url("../assets/static.png") 0 0 / 288px;
+  image-rendering: pixelated;
+  animation: static 0.26s steps(1);
+}
+.machine[data-tuning] .bay-wing .glass-content { animation: roll-in 0.26s steps(1); }
+@keyframes static {
+  0% { opacity: 1; background-position: 0 -20%, 0 0; }
+  15% { opacity: 1; background-position: 0 15%, 117px 60px; }
+  30% { opacity: 0.95; background-position: 0 50%, 45px 183px; }
+  45% { opacity: 0.7; background-position: 0 85%, 201px 99px; }
+  60% { opacity: 0.4; background-position: 0 120%, 78px 231px; }
+  80% { opacity: 0.18; background-position: 0 160%, 156px 30px; }
+  100% { opacity: 0; }
+}
+/* Moves only, never scales or slants: the charts measure themselves as they arrive */
+@keyframes roll-in { 0% { transform: translateY(-40%); } 30% { transform: translateY(34px); } 45% { transform: translate(-7px, 16px); } 60% { transform: translate(5px, -6px); } 80% { transform: translate(-2px, 2px); } 100% { transform: none; } }
+
 /* ── Deck ─────────────────────────────────────────────────────────────────── */
 
 .deck { padding: 6px 7px; }
