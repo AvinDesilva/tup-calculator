@@ -42,6 +42,18 @@
 
 html, body, #root { margin: 0; padding: 0; height: 100%; }
 
+/* The height of the screen the machine has to fill */
+:root { --full: 100dvh; }
+
+/* Opened from the Home Screen, iOS lays the page out under the status bar but
+   leaves that bar's height out of 100% and 100dvh, so the machine stops short
+   of the bottom. A root this tall makes it use the whole screen. 100lvh is the
+   whole screen, so nothing grows where the height was already right. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root { --full: min(100lvh, calc(100dvh + env(safe-area-inset-top))); }
+  html { min-height: var(--full); }
+}
+
 html { background: var(--void); color-scheme: dark; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
 body {
