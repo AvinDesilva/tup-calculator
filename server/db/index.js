@@ -60,6 +60,18 @@ function initDB() {
     console.log("[db] Migrated schema to v3 (watchlist currency)");
   }
 
+  if (version < 4) {
+    conn.exec(`
+      CREATE TABLE IF NOT EXISTS game_scores (
+        user_id     INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        score       INTEGER NOT NULL DEFAULT 0,
+        updated_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+      );
+    `);
+    conn.pragma("user_version = 4");
+    console.log("[db] Migrated schema to v4 (coin game scores)");
+  }
+
   return conn;
 }
 

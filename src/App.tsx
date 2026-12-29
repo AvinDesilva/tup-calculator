@@ -23,6 +23,7 @@ import { WatchlistButton } from "./components/Watchlist/WatchlistButton.tsx";
 import { SignupPrompt } from "./components/SignupPrompt/SignupPrompt.tsx";
 import { CurrencyContext } from "./contexts/CurrencyContext.ts";
 import { useAuth } from "./contexts/useAuth.ts";
+import { useCoinAccount } from "./hooks/useCoinScore.ts";
 import { useSearchCount, URL_TICKER } from "./hooks/useSearchCount.ts";
 import * as watchlistApi from "./lib/api/watchlist.ts";
 import type { WatchlistItem } from "./lib/api/watchlist.ts";
@@ -46,7 +47,8 @@ export default function App() {
 
   const machine = useMachineLayout();
   const single = machine.layout === "single";
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  useCoinAccount(user?.id ?? null);
   const { incrementSearchCount, shouldShowPrompt, dismissPrompt } = useSearchCount();
 
   const [view, setView] = useState<View>("play");

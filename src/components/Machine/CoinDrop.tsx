@@ -1,109 +1,59 @@
 import { useEffect, useRef } from "react";
+import { useCoinScore } from "../../hooks/useCoinScore.ts";
+import { COLUMNS, FULL, STEP, middleOf, newGame, resize, startSpin, step } from "../../lib/coinGame/game.ts";
+import { earn, keepStacks, keptStacks, save } from "../../lib/coinGame/score.ts";
 import { C } from "../../lib/theme.ts";
 import { ICON_PATHS } from "./PixelIcon.tsx";
 import type { IconName } from "./PixelIcon.tsx";
 
-const PIXEL = 3; // CSS px to a drawn pixel
-const STEP = 1 / 60; // s
-const GRAVITY = 210; // drawn px/s²
-const COLUMN = 15; // drawn px, room for one stack
-const COIN = 3; // drawn px a coin adds to its stack
-const EVERY = 0.085; // s between coins
-const PEG_GAP = 15;
-
 const GOLD = ["#6b430c", "#b9791a", "#ffb52e", "#ffe2a0"];
 const PEG = ["#3a3129", "#8a7a63"];
-/** Prizes that drop among the coins, in their verdict colours. */
+/** Prizes that drop among the coins, in their verdict colours. Each counts as three coins. */
 const PRIZES: [IconName, string][] = [["gem", C.good], ["cherry", C.accentAlt], ["bell", C.warn], ["lemon", C.bad]];
+const KEY_STEP = 0.12; // share of the glass an arrow key moves the chute
 
-interface Drop { x: number; y: number; vx: number; vy: number; turn: number; prize: number }
-interface Spark { x: number; y: number; life: number }
+// One game for the whole visit, so each spin goes on where the last one stopped
+const game = newGame(keptStacks());
 
-/** Coins fall through pegs and stack up into a bar chart. When a stack is
- *  full the tray opens and it starts again. */
-function startCoinDrop(canvas: HTMLCanvasElement, still: boolean) {
+/** Runs and draws the game on a canvas until it is stopped. */
+function runCoinGame(canvas: HTMLCanvasElement, still: boolean) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return () => {};
   const prizePaths = PRIZES.map(([name]) => new Path2D(ICON_PATHS[name]));
 
-  let width = 0, height = 0, full = 0;
-  let stacks: number[] = [];
-  let pegs: { x: number; y: number; lit: number }[] = [];
-  let drops: Drop[] = [];
-  let sparks: Spark[] = [];
-  let sinceCoin = 0, tray = 0; // tray: px the stacks have dropped, 0 while shut
-
   const layout = () => {
-    width = canvas.width = Math.max(1, Math.round(canvas.clientWidth / PIXEL));
-    height = canvas.height = Math.max(1, Math.round(canvas.clientHeight / PIXEL));
-    const columns = Math.max(3, Math.floor(width / COLUMN));
-    full = Math.max(4, Math.floor((height * 0.5) / COIN));
-    // Start part full, climbing to the right like a good chart
-    stacks = Array.from({ length: columns }, (_, i) => Math.round(full * (still ? 0.25 + 0.65 * (i / columns) : 0.08 + 0.3 * (i / columns)) + (i % 3)));
-    drops = []; sparks = []; tray = 0; pegs = [];
-    for (let y = 14, row = 0; y < height * 0.46; y += 11, row++) {
-      for (let x = row % 2 ? PEG_GAP : PEG_GAP / 2; x < width; x += PEG_GAP) pegs.push({ x: Math.round(x), y: Math.round(y), lit: 0 });
-    }
-  };
-  const columnAt = (x: number) => Math.max(0, Math.min(stacks.length - 1, Math.floor((x / width) * stacks.length)));
-  const middleOf = (i: number) => ((i + 0.5) / stacks.length) * width;
-
-  const step = () => {
-    sinceCoin += STEP;
-    if (sinceCoin > EVERY && !tray) {
-      sinceCoin = 0;
-      drops.push({ x: width * (0.1 + 0.85 * Math.random()), y: -6, vx: (Math.random() - 0.4) * 30, vy: 20, turn: Math.random() * 6, prize: Math.random() < 0.14 ? Math.floor(Math.random() * PRIZES.length) : -1 });
-    }
-    for (const peg of pegs) peg.lit = Math.max(0, peg.lit - STEP * 5);
-    for (const d of drops) {
-      d.vy += GRAVITY * STEP;
-      d.x += d.vx * STEP;
-      d.y += d.vy * STEP;
-      d.turn += STEP * 14;
-      if (d.x < 3 || d.x > width - 3) { d.vx = -d.vx * 0.7; d.x = Math.max(3, Math.min(width - 3, d.x)); }
-      for (const peg of pegs) {
-        const dx = d.x - peg.x, dy = d.y - peg.y, away = Math.hypot(dx, dy);
-        if (away >= 4.5 || away === 0) continue;
-        const nx = dx / away, ny = dy / away, into = d.vx * nx + d.vy * ny;
-        d.x = peg.x + nx * 4.5;
-        d.y = peg.y + ny * 4.5;
-        if (into < 0) {
-          d.vx -= 1.55 * into * nx - (Math.random() - 0.5) * 22;
-          d.vy -= 1.55 * into * ny;
-          peg.lit = 1;
-        }
-      }
-    }
-    drops = drops.filter(d => {
-      const i = columnAt(d.x);
-      if (tray || d.y < height - stacks[i] * COIN - 2) return d.y < height + 12;
-      stacks[i] += d.prize >= 0 ? 3 : 1; // a prize pays three coins
-      for (let n = 0; n < (d.prize >= 0 ? 6 : 1); n++) sparks.push({ x: middleOf(i) + (Math.random() - 0.5) * 12, y: height - stacks[i] * COIN - Math.random() * 7, life: 1 });
-      return false;
-    });
-    sparks = sparks.filter(s => (s.life -= STEP * 3.2) > 0);
-    if (!tray && stacks.some(n => n >= full)) tray = 1;
-    if (tray) {
-      tray += (40 + tray * 5) * STEP;
-      if (tray > height * 0.6) { stacks = stacks.map(() => 0); tray = 0; }
-    }
+    // Drawn pixels as big as the glass allows, but always room for the pegs and full stacks
+    const pixel = Math.max(1.5, Math.min(canvas.clientWidth / 105, canvas.clientHeight / 78));
+    const width = Math.max(1, Math.round(canvas.clientWidth / pixel)), height = Math.max(1, Math.round(canvas.clientHeight / pixel));
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    resize(game, width, height);
   };
 
   const box = (x: number, y: number, w: number, h: number, color: string) => { ctx.fillStyle = color; ctx.fillRect(Math.round(x), Math.round(y), w, h); };
   const paint = () => {
+    const { width, height, coin, stacks, pegs, drops, sparks } = game;
     ctx.clearRect(0, 0, width, height);
+    // The line a stack has to reach
+    for (let x = 1; x < width; x += 6) box(x, height - FULL * coin - 1, 3, 1, "#6b430c");
     for (const p of pegs) {
       box(p.x - 1, p.y - 1, 3, 3, PEG[0]);
       box(p.x - 1, p.y - 1, 2, 2, p.lit > 0.1 ? GOLD[3] : PEG[1]);
     }
-    stacks.forEach((coins, i) => {
-      const x = middleOf(i) - 5;
+    const wide = Math.min(16, Math.floor(width / COLUMNS) - 4);
+    const drawStack = (column: number, coins: number, sunk: number) => {
+      const x = middleOf(game, column) - wide / 2;
       for (let n = 0; n < coins; n++) {
-        const y = height - (n + 1) * COIN + tray, nudge = (n * 7 + i * 3) % 3 === 0 ? 1 : 0;
-        box(x + nudge, y, 10, COIN, GOLD[1]);
-        box(x + nudge, y, 10, 1, n === coins - 1 ? GOLD[3] : GOLD[2]);
-        box(x + nudge + 8, y + 1, 2, COIN - 1, GOLD[0]);
+        const y = height - (n + 1) * coin + sunk, nudge = (n * 7 + column * 3) % 3 === 0 ? 1 : 0;
+        box(x + nudge, y, wide, coin, GOLD[1]);
+        box(x + nudge, y, wide, 1, n === coins - 1 || sunk ? GOLD[3] : GOLD[2]);
+        box(x + nudge + wide - 2, y + 1, 2, coin - 1, GOLD[0]);
       }
+    };
+    stacks.forEach((coins, column) => {
+      drawStack(column, coins, 0);
+      const left = game.sinking[column];
+      if (left > 0) drawStack(column, FULL, Math.round((1 - left) ** 2 * (FULL * coin + 4)));
     });
     for (const d of drops) {
       if (d.prize >= 0) {
@@ -125,33 +75,84 @@ function startCoinDrop(canvas: HTMLCanvasElement, still: boolean) {
       box(s.x, s.y, 1, 1, "#fff6dd");
       if (s.life > 0.5) { box(s.x - 1, s.y, 3, 1, GOLD[3]); box(s.x, s.y - 1, 1, 3, GOLD[3]); }
     }
+    // The chute, brighter while someone is aiming it
+    const at = Math.round(game.chute), metal = game.aim == null ? PEG[1] : GOLD[2];
+    box(at - 7, 0, 15, 4, PEG[0]);
+    box(at - 7, 0, 15, 1, metal);
+    box(at - 5, 4, 11, 3, PEG[0]);
+    box(at - 5, 4, 1, 3, metal);
+    box(at + 5, 4, 1, 3, metal);
+    ctx.font = `8px "Press Start 2P"`;
+    ctx.textAlign = "center";
+    for (const p of game.payouts) {
+      const x = Math.max(18, Math.min(width - 18, middleOf(game, p.column)));
+      const y = Math.round(height - FULL * coin - 4 - (1 - p.life) * 10);
+      ctx.fillStyle = "#070605";
+      ctx.fillText(`+${p.points}`, x + 1, y + 1);
+      ctx.fillStyle = p.life > 0.8 ? "#fff6dd" : GOLD[2];
+      ctx.fillText(`+${p.points}`, x, y);
+    }
   };
 
+  startSpin(game);
   layout();
   paint();
   const observer = new ResizeObserver(() => { layout(); paint(); });
   observer.observe(canvas);
+
+  const aimAt = (e: PointerEvent) => {
+    if (e.type === "pointermove" && e.pointerType === "touch" && e.buttons === 0) return;
+    const { left, width } = canvas.getBoundingClientRect();
+    game.aim = ((e.clientX - left) / width) * game.width;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const way = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    if (!way || (e.target instanceof Element && e.target.closest("input, select, textarea"))) return;
+    e.preventDefault();
+    game.aim = Math.max(0, Math.min(game.width, (game.aim ?? game.chute) + way * KEY_STEP * game.width));
+  };
+
   let frame = 0, last = performance.now(), owed = 0;
   const tick = (now: number) => {
     owed = Math.min(0.1, owed + (now - last) / 1000);
     last = now;
-    for (; owed >= STEP; owed -= STEP) step();
+    let points = 0;
+    for (; owed >= STEP; owed -= STEP) points += step(game);
+    if (points) {
+      earn(points);
+      navigator.vibrate?.(20);
+    }
     paint();
     frame = requestAnimationFrame(tick);
   };
-  if (!still) frame = requestAnimationFrame(tick);
-  return () => { cancelAnimationFrame(frame); observer.disconnect(); };
+  if (!still) {
+    frame = requestAnimationFrame(tick);
+    canvas.addEventListener("pointerdown", aimAt);
+    canvas.addEventListener("pointermove", aimAt);
+    window.addEventListener("keydown", onKey);
+  }
+  return () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    window.removeEventListener("keydown", onKey);
+    canvas.removeEventListener("pointerdown", aimAt);
+    canvas.removeEventListener("pointermove", aimAt);
+    keepStacks(game.stacks);
+    save();
+  };
 }
 
-/** What the glass shows while the reels turn. Decorative: the plate under the
- *  reels says how the search is going. */
+/** The game on the glass while the reels turn: aim the chute and fill the
+ *  stacks. The plate under the reels says how the search itself is going. */
 export function CoinDrop({ caption }: { caption?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => canvas.current ? startCoinDrop(canvas.current, window.matchMedia("(prefers-reduced-motion: reduce)").matches) : undefined, []);
+  const score = useCoinScore();
+  useEffect(() => canvas.current ? runCoinGame(canvas.current, window.matchMedia("(prefers-reduced-motion: reduce)").matches) : undefined, []);
   return (
-    <div className="coin-drop" aria-hidden="true">
-      <canvas ref={canvas} />
-      {caption && <p>{caption}</p>}
+    <div className="coin-drop">
+      <canvas ref={canvas} role="img" aria-label="Coin game. Aim the chute with the left and right arrow keys: every full stack of coins adds to your score." />
+      <p className="coin-score"><span>Score</span> {score.toLocaleString("en-US")}</p>
+      {caption && <p className="coin-caption">{caption}</p>}
     </div>
   );
 }
