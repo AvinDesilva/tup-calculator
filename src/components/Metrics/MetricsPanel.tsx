@@ -1,11 +1,10 @@
 import { useRef } from "react";
-import type { CSSProperties } from "react";
 import { C, scoreColor } from "../../lib/theme.ts";
 import type { MetricContext } from "../../lib/guruRadar/metricHistory.ts";
 import type { GuruRadarData } from "../../lib/guruRadar/types.ts";
 import { Stepper } from "../Machine";
 import { MetricCard } from "./MetricCard.tsx";
-import { RadarChartPanel } from "./RadarChartPanel.tsx";
+import { MetricWheel } from "./MetricWheel.tsx";
 
 interface MetricsPanelProps {
   guruData: GuruRadarData;
@@ -30,9 +29,6 @@ export function MetricsPanel({ guruData, contexts, step, onStep, show }: Metrics
 
   const average = gurus.reduce((sum, g) => sum + g.score, 0) / gurus.length;
 
-  // With 14 metrics, number 7 starts at the bottom, where the pin is
-  const turn = (count / 2 - step) * (360 / count);
-
   const goTo = (next: number) => {
     // The short way round
     const delta = ((next - index + count + count / 2) % count) - count / 2;
@@ -40,10 +36,13 @@ export function MetricsPanel({ guruData, contexts, step, onStep, show }: Metrics
   };
 
   const wheel = (
-    <div className="wheel" style={{ "--turn": `${turn}deg` } as CSSProperties} role="img" aria-label={`Financial health ${overallScore} out of 100: ${radar.map(p => `${p.axis} ${p.rawLabel}`).join(", ")}`}>
-      <div className="wheel-turn"><RadarChartPanel radar={radar} color={scoreColor(average)} activeIndex={index} /></div>
-      <div className="wheel-pin" />
-    </div>
+    <MetricWheel
+      radar={radar}
+      color={scoreColor(average)}
+      step={step}
+      activeIndex={index}
+      label={`Financial health ${overallScore} out of 100: ${radar.map(p => `${p.axis} ${p.rawLabel}`).join(", ")}`}
+    />
   );
 
   return (

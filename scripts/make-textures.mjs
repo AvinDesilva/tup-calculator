@@ -1,7 +1,6 @@
 // Draws the tileable pixel textures the machine is made of (src/assets/*.png).
 // Run with: node scripts/make-textures.mjs
-import { deflateSync } from "node:zlib";
-import { writeFileSync } from "node:fs";
+import { writePng } from "./png.mjs";
 
 const SIZE = 96;
 
@@ -16,24 +15,6 @@ function random(seed) {
   };
 }
 
-function crc32(buf) {
-  let c = ~0;
-  for (const b of buf) {
-    c ^= b;
-    for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1));
-  }
-  return ~c >>> 0;
-}
-
-function chunk(type, data) {
-  const body = Buffer.concat([Buffer.from(type), data]);
-  const out = Buffer.alloc(body.length + 8);
-  out.writeUInt32BE(data.length, 0);
-  body.copy(out, 4);
-  out.writeUInt32BE(crc32(body), body.length + 4);
-  return out;
-}
-
 /** draw(put, rnd) paints with put(x, y, [r, g, b, alpha]); edges wrap so the tile repeats. */
 function texture(name, seed, draw) {
   const px = Buffer.alloc(SIZE * SIZE * 4);
@@ -41,16 +22,7 @@ function texture(name, seed, draw) {
   const put = (x, y, [r, g, b, a]) => px.set([r, g, b, a], (wrap(y) * SIZE + wrap(x)) * 4);
   draw(put, random(seed));
 
-  const raw = Buffer.alloc(SIZE * (SIZE * 4 + 1));
-  for (let y = 0; y < SIZE; y++) px.copy(raw, y * (SIZE * 4 + 1) + 1, y * SIZE * 4, (y + 1) * SIZE * 4);
-  const head = Buffer.alloc(13);
-  head.writeUInt32BE(SIZE, 0);
-  head.writeUInt32BE(SIZE, 4);
-  head.set([8, 6, 0, 0, 0], 8);
-  writeFileSync(new URL(`../src/assets/${name}.png`, import.meta.url), Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk("IHDR", head), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0)),
-  ]));
+  writePng(new URL(`../src/assets/${name}.png`, import.meta.url), SIZE, (x, y) => px.subarray((y * SIZE + x) * 4, (y * SIZE + x + 1) * 4));
 }
 
 const speckle = (put, rnd, count, colors) => {

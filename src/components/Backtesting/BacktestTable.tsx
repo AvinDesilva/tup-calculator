@@ -5,7 +5,7 @@ import { C, signColor } from "../../lib/theme.ts";
 import { VERDICT } from "../../lib/constants.ts";
 import { compactAmount } from "../../lib/utils.ts";
 import type { BacktestRow } from "../../lib/backtesting/types.ts";
-import { PixelIcon, Stepper, VERDICT_SYMBOL, useRowsThatFit } from "../Machine";
+import { PixelIcon, Stepper, VERDICT_SYMBOL, VerdictSymbol, useRowsThatFit } from "../Machine";
 import { SectionLabel } from "../primitives";
 
 const None = ({ children = "—" }: { children?: ReactNode }) => <span style={{ color: C.text3 }}>{children}</span>;
@@ -41,7 +41,7 @@ export function BacktestYear({ row, spyUnavailable }: { row: BacktestRow; spyUna
   return (
     <div className="stack">
       <div className="row" style={{ borderBottom: 0 }}>
-        <PixelIcon name={VERDICT_SYMBOL[verdict]} size={28} color={VERDICT[verdict].color} />
+        <VerdictSymbol verdict={verdict} />
         <h3 className="verdict-name" style={{ flex: 1, color: VERDICT[verdict].color }}>{VERDICT[verdict].label}</h3>
         <span className="value">{years(row.paybackYears)}</span>
       </div>

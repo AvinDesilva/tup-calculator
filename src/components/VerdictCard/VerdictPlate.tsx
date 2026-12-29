@@ -1,17 +1,17 @@
 import { VERDICT } from "../../lib/constants.ts";
 import type { TUPResult } from "../../lib/types.ts";
-import { PixelIcon, VERDICT_SYMBOL } from "../Machine";
+import { PixelIcon, VerdictSymbol } from "../Machine";
 
-/** What the reels say, in words. */
+/** Which company is on the reels, and what they say in words. */
 export function VerdictPlate({ result, companyName }: { result: TUPResult; companyName: string }) {
-  const name = <b>{companyName}</b>;
+  const name = <h2 className="stock-name" title={companyName}>{companyName}</h2>;
   if (result.paybackNote) {
     return (
       <>
         <PixelIcon name="question" size={28} color="var(--text2)" />
         <div className="verdict-text">
-          <h2 className="verdict-name" style={{ color: "var(--text2)" }}>Not rated</h2>
-          <p className="verdict-sub">Payback can&apos;t be worked out for {name}</p>
+          {name}
+          <p className="verdict-line"><span className="verdict-name" style={{ color: "var(--text2)" }}>Not rated</span></p>
         </div>
       </>
     );
@@ -20,13 +20,12 @@ export function VerdictPlate({ result, companyName }: { result: TUPResult; compa
   const years = result.payback;
   return (
     <>
-      <PixelIcon name={VERDICT_SYMBOL[result.verdict]} size={32} color={color} className="verdict-icon" />
+      <VerdictSymbol verdict={result.verdict} className="verdict-icon" />
       <div className="verdict-text">
-        <h2 className="verdict-name" style={{ color }}>{label}</h2>
-        <p className="verdict-sub">
-          {years == null
-            ? <>{name} <span className="verdict-rest">takes over 30 years</span></>
-            : <>{name} <span className="verdict-rest">pays back in {years} {years === 1 ? "year" : "years"}</span></>}
+        {name}
+        <p className="verdict-line">
+          <span className="verdict-name" style={{ color }}>{label}</span>
+          <span className="verdict-rest">{years == null ? "Takes over 30 years" : `Pays back in ${years} ${years === 1 ? "year" : "years"}`}</span>
         </p>
         <div className="gauge" role="progressbar" aria-label="Payback on a scale of 30 years" aria-valuenow={years ?? 30} aria-valuemin={0} aria-valuemax={30}>
           <span style={{ width: `${Math.min(100, ((years ?? 30) / 30) * 100)}%`, background: color }} />

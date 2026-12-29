@@ -9,6 +9,7 @@ export { Stepper } from "./Stepper.tsx";
 export { Paytable } from "./Paytable.tsx";
 export { PixelIcon } from "./PixelIcon.tsx";
 export type { IconName } from "./PixelIcon.tsx";
+export { VerdictSymbol } from "./VerdictSymbol.tsx";
 export { VERDICT_SYMBOL } from "./verdictSymbol.ts";
 export { useMachineLayout } from "./useMachineLayout.ts";
 export { useRowsThatFit } from "./useRowsThatFit.ts";

@@ -1,7 +1,6 @@
 import { DEEP_DISCOUNT_FACTOR, FAIR_PRICE_FACTOR, STD_THRESHOLD, VERDICT } from "../../lib/constants.ts";
 import type { VerdictKey } from "../../lib/types.ts";
-import { PixelIcon } from "./PixelIcon.tsx";
-import { VERDICT_SYMBOL } from "./verdictSymbol.ts";
+import { VerdictSymbol } from "./VerdictSymbol.tsx";
 
 const DEEP = Math.floor(STD_THRESHOLD * DEEP_DISCOUNT_FACTOR);
 const FAIR = Math.floor(STD_THRESHOLD * FAIR_PRICE_FACTOR);
@@ -30,7 +29,7 @@ export function Paytable() {
         <tbody>
           {ROWS.map(([key, years]) => (
             <tr key={key}>
-              <td><PixelIcon name={VERDICT_SYMBOL[key]} size={24} color={VERDICT[key].color} /></td>
+              <td><VerdictSymbol verdict={key} /></td>
               <td className="num">{years}</td>
               <td style={{ color: VERDICT[key].color }}>{VERDICT[key].label}</td>
             </tr>
@@ -38,7 +37,7 @@ export function Paytable() {
         </tbody>
       </table>
       <div className="notice" style={{ color: VERDICT.spec_buy.color }}>
-        <PixelIcon name={VERDICT_SYMBOL.spec_buy} size={24} />
+        <VerdictSymbol verdict="spec_buy" />
         <p>
           When the price is below its 200-day average, {FAIR} years or less shows as <strong>{VERDICT.spec_buy.label}</strong> and
           anything longer as {VERDICT.avoid.label}.

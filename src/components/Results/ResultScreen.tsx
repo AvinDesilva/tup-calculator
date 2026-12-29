@@ -78,7 +78,6 @@ export function ResultScreen({ data, result, tab, page, onPageChange, payoutPage
 
   const pages: Record<Exclude<Tab, "backtest">, () => ScreenPage[]> = {
     analysis: () => [
-      ...(payoutPages ?? []),
       {
         id: "graph", label: "Graph", fill: true, content: (
           <PriceProjectionGraph
@@ -97,6 +96,7 @@ export function ResultScreen({ data, result, tab, page, onPageChange, payoutPage
           />
         ),
       },
+      ...(payoutPages ?? []),
       {
         id: "years", label: payoutPages ? "Years" : "Year by year", fill: true, content: (
           <YearByYearBreakdown
