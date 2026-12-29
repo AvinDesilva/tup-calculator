@@ -17,22 +17,24 @@ interface MachineProps extends Pick<MachineState, "layout" | "short" | "motion">
   busy?: boolean;
   /** Shrinks the reels on a closed machine that needs its height for the glass. */
   compact?: boolean;
-  /** True when `main` holds the reels and lever: keeps that cabinet on the right. */
-  lever?: boolean;
+  /** The arm and its key, on the right side of the machine. With one, the main
+   *  cabinet is on the right too, next to it. */
+  lever?: ReactNode;
 }
 
 /** The cabinet every screen of the site lives in. It fills the window exactly;
  *  anything longer than its glass is paged or scrolls inside it. */
-export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false, lever = false }: MachineProps) {
+export function Machine({ layout, short, motion, marquee, main, wing, deck, plates = 0, busy = false, compact = false, lever }: MachineProps) {
   return (
     <div className="wall">
-      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined} data-lever={lever || undefined}>
+      <div className="machine" data-layout={layout} data-short={short || undefined} data-motion={motion ?? undefined} data-busy={busy || undefined} data-compact={compact || undefined} data-lever={lever ? true : undefined}>
         <header className="marquee plate">
           {marquee}
           <div className="bulbs" aria-hidden="true" />
         </header>
         <main id="main-content" className="bays" tabIndex={-1}>
           <div className="bay bay-main" data-alone={!wing || undefined} data-plates={plates || undefined}>{main}</div>
+          {lever && <div className="bay rail">{lever}</div>}
           <div className="hinge" aria-hidden="true"><i /><i /><i /></div>
           {wing && <div className="bay bay-wing">{wing}</div>}
         </main>

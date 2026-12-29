@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
  *
  * - `single`: the closed machine, one cabinet. Phones, and iPhone Duo shut
  *   (382 × 580 upright, 594 × 368 on its side).
- * - `wide`: opened sideways, a second cabinet to the right. Desktop, and
+ * - `wide`: opened sideways, a second cabinet to the side. Desktop, and
  *   iPhone Duo open (951 × 585).
  * - `tall`: opened downwards, the second cabinet below. Tablets held upright,
  *   and iPhone Duo open and turned (669 × 867).
