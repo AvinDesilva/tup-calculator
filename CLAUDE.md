@@ -118,7 +118,7 @@ The page itself never scrolls. Content is split into channels (`Screen` pages), 
 
 The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there. The metric wheel (`MetricWheel`) is drawn in the same light, by a sonar sweep that goes round once. They share `src/lib/glow.ts`.
 
-The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
+The charts and the pages off the first screen load right after it (`src/lazyParts.ts`). If one can't be fetched, `PartBoundary` shows a message in its place.
 
 While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. The gamepad key in the marquee leaves the game on the glass (`playing`) until that key, a deck button or the lever ends it; without a spin on, every stack pays the same. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.
 

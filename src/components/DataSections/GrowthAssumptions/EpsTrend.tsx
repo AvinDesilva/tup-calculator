@@ -31,7 +31,7 @@ export function EpsTrend({ history, period, years, onPeriodChange }: EpsTrendPro
         <ResponsiveContainer width="100%" height="100%" minWidth={0}>
           <BarChart data={data} margin={{ top: 22, right: 4, bottom: 0, left: 4 }} barCategoryGap="22%">
             <XAxis dataKey="year" tick={{ fill: C.text2, fontSize: 17, fontFamily: C.mono }} tickFormatter={(y: string) => y.length === 4 ? `'${y.slice(2)}` : y} axisLine={false} tickLine={false} interval={0} />
-            <YAxis hide domain={["dataMin", "dataMax"]} padding={{ bottom: data.some(d => d.bar < 0) ? 22 : 0 }} />
+            <YAxis hide domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]} padding={{ bottom: data.some(d => d.bar < 0) ? 22 : 0 }} />
             <ReferenceLine y={0} stroke={C.border} strokeWidth={2} />
             <Bar dataKey="bar" isAnimationActive={false}>
               {data.map(d => <Cell key={d.year} fill={d.pct >= 0 ? C.good : C.bad} />)}

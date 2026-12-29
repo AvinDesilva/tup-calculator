@@ -24,6 +24,7 @@ import { SignupPrompt } from "./components/SignupPrompt/SignupPrompt.tsx";
 import { CurrencyContext } from "./contexts/CurrencyContext.ts";
 import { useAuth } from "./contexts/useAuth.ts";
 import { useCoinAccount } from "./hooks/useCoinScore.ts";
+import { PartBoundary } from "./components/PartBoundary.tsx";
 import { useSearchCount, URL_TICKER } from "./hooks/useSearchCount.ts";
 import * as watchlistApi from "./lib/api/watchlist.ts";
 import type { WatchlistItem } from "./lib/api/watchlist.ts";
@@ -208,6 +209,15 @@ export default function App() {
   );
   const sign = (text: string) => marquee(<span className="brand-long">{text}</span>);
 
+  const notLoaded = (
+    <div className="ticket" role="alert">
+      <PixelIcon name="warning" size={36} color="var(--amber)" />
+      <h2 className="title">This part didn&apos;t load</h2>
+      <p className="prose">Check your connection, then try again.</p>
+      <button type="button" className="key" data-tone="go" onClick={() => window.location.reload()}>Try again</button>
+    </div>
+  );
+
   const spinning = loading || rollingDice;
   const found = hasSearched && company !== "" && !spinning && result != null;
   const reveal = useReveal(found, !single);
@@ -283,7 +293,7 @@ export default function App() {
           deck={
             <Deck label="Machine" buttons={[
               { id: "odds", label: "Odds", icon: "filter", pressed: isFilterOpen, onPress: () => setIsFilterOpen(o => !o) },
-              { id: "pays", label: "Pays", icon: "coin", pressed: paytableShown, onPress: () => { setPaytableOpen(o => sheet || playing ? true : !o); setPlaying(false); setIsFilterOpen(false); if (sheet) cancelDice(); } },
+              { id: "pays", label: "Pays", icon: "coin", pressed: paytableShown, onPress: () => { setPaytableOpen(o => sheet || playing ? true : !o); setPlaying(false); setIsFilterOpen(false); if (ticketUp) cancelDice(); } },
               rollingDice
                 ? { id: "pull", label: "Stop", icon: "close", tone: "hot", onPress: cancelDice }
                 : { id: "pull", label: "Pull", icon: "cherry", tone: "hot", onPress: () => startRoll(rollDice) },
@@ -357,7 +367,7 @@ export default function App() {
           </>
         }
         wing={sheet ?? (playing ? coins : shown ? (
-          <Suspense fallback={dark}><ResultScreen
+          <PartBoundary key={company} fallback={<Glass label="Not loaded">{notLoaded}</Glass>}><Suspense fallback={dark}><ResultScreen
             data={data}
             result={shown}
             tab={activeTab}
@@ -368,7 +378,7 @@ export default function App() {
             wheelBeside={machine.layout === "tall"}
             onScenarioChange={onScenarioChange}
             onShowGrowthLimit={() => openView("manual", "growth-limit")}
-          /></Suspense>
+          /></Suspense></PartBoundary>
         ) : waiting)}
         deck={
           <Deck label="Results" buttons={TABS.map(t => ({
@@ -376,7 +386,7 @@ export default function App() {
             // Lit through a spin too: a press then picks the page the next stock opens on
             disabled: !spinning && !landed,
             pressed: (spinning || landed != null) && !sheet && !playing && activeTab === t.id,
-            onPress: () => { if (shown && (sheet || playing || activeTab !== t.id)) setTuning(true); setActiveTab(t.id); setPlaying(false); setIsFilterOpen(false); if (sheet && !spinning) cancelDice(); },
+            onPress: () => { if (shown && (sheet || playing || activeTab !== t.id)) setTuning(true); setActiveTab(t.id); setPlaying(false); setIsFilterOpen(false); if (ticketUp) cancelDice(); },
           }))} />
         }
       />
@@ -391,6 +401,10 @@ export default function App() {
       </div>
 
       {view === "play" && play()}
+      <PartBoundary key={view} fallback={
+        <Machine {...machine} marquee={sign("Out of order")} main={<Glass label="Not loaded">{notLoaded}</Glass>}
+          deck={<Deck label="Machine" buttons={[{ id: "back", label: "Back", icon: "left", onPress: backToPlay }]} />} />
+      }>
       <Suspense fallback={<div className="wall" />}>
       {view === "manual" && <MethodologyPage key={manualPage} machine={machine} marquee={sign("Manual")} openAt={manualPage} onBack={backToPlay} />}
       {view === "guide" && <IntegrationGuide machine={machine} marquee={sign("AI guide")} onBack={backToPlay} />}
@@ -405,6 +419,7 @@ export default function App() {
         />
       )}
       </Suspense>
+      </PartBoundary>
 
       <AuthModal isOpen={showAuthModal} onClose={closeAuth} initialTab={authModalTab} />
       {shouldShowPrompt && <SignupPrompt onCreateAccount={openRegister} onDismiss={dismissPrompt} />}

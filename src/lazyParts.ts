@@ -8,12 +8,13 @@ const guide = () => import("./components/IntegrationGuide");
 const watchlist = () => import("./components/Watchlist/WatchlistPage.tsx");
 
 /** A page left open across a deploy asks for files that are gone. Loads the new
- *  version then, but not over and over if that doesn't help. */
-const reloadIfGone = (error: unknown): never => {
+ *  version then, but not over and over if that doesn't help: PartBoundary takes over. */
+const reloadIfGone = (error: unknown): Promise<never> => {
   const last = Number(sessionStorage.getItem("reloaded-at"));
   if (Date.now() - last > 60_000) {
     sessionStorage.setItem("reloaded-at", String(Date.now()));
     window.location.reload();
+    return new Promise(() => {}); // still loading, until the page is replaced
   }
   throw error;
 };

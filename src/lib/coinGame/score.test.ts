@@ -45,4 +45,35 @@ describe("coin game score", () => {
     await arriving;
     expect(score.currentScore()).toBe(0);
   });
+
+  it("adds up the points of two open tabs", async () => {
+    const a = await visit(), b = await visit();
+    a.earn(5000);
+    b.earn(100);
+    expect((await visit()).currentScore()).toBe(5100);
+  });
+
+  it("sends waiting points once, though two tabs both have them", async () => {
+    let last = Promise.resolve();
+    vi.stubGlobal("navigator", { locks: { request: (_: string, send: () => Promise<void>) => (last = last.then(send)) } });
+    let onServer = 1000;
+    api.getScore.mockImplementation(() => Promise.resolve(onServer));
+    api.addPoints.mockImplementation((points: number) => Promise.resolve(onServer += points));
+    (await visit()).earn(500);
+    const a = await visit(), b = await visit();
+    await Promise.all([a.signedIn(), b.signedIn()]);
+    expect(onServer).toBe(1500);
+    await b.otherTabChanged("tup_coin_game");
+    expect(a.currentScore()).toBe(1500);
+    expect(b.currentScore()).toBe(1500);
+    vi.unstubAllGlobals();
+  });
+
+  it("still counts when the browser refuses to store anything", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("full"); } });
+    const score = await visit();
+    score.earn(100);
+    score.earn(200);
+    expect(score.currentScore()).toBe(300);
+  });
 });
