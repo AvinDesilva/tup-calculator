@@ -6,7 +6,7 @@ import type { ForecastGrowth } from "../lib/verdictCard/growthScenarios.ts";
 import { toInputState } from "../lib/verdictCard/toInputState.ts";
 import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
-  BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
+  BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS, MIN_SPIN_MS,
 } from "./diceRoll.constants.ts";
 import { DiceMemory } from "../lib/diceRoll/memory.ts";
 import { rollForStock } from "../lib/diceRoll/roll.ts";
@@ -198,6 +198,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
   const rollDice = async (filters: RollFilters = rollFilters) => {
     const rollId = ++rollIdRef.current;
     const isCancelled = () => rollId !== rollIdRef.current;
+    const startedAt = performance.now();
     setRollingDice(true);
     setError("");
     setRetryAfter(null);
@@ -233,6 +234,8 @@ export function useTickerFetch(): UseTickerFetchReturn {
         batchDelay: () => Math.max(BATCH_DELAY_MS, fmpPacer.waitFor(BATCH_REQUESTS)),
       });
       diceMemory.save();
+      // A stock can turn up at once, but a pull should still feel like a spin
+      await new Promise(done => setTimeout(done, MIN_SPIN_MS - (performance.now() - startedAt)));
       if (isCancelled()) return;
       const { stats } = outcome;
 

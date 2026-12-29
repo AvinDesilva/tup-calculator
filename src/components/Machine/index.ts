@@ -7,6 +7,7 @@ export { Lever } from "./Lever.tsx";
 export { Deck } from "./Deck.tsx";
 export { Stepper } from "./Stepper.tsx";
 export { Paytable } from "./Paytable.tsx";
+export { CoinDrop } from "./CoinDrop.tsx";
 export { PixelIcon } from "./PixelIcon.tsx";
 export type { IconName } from "./PixelIcon.tsx";
 export { VerdictSymbol } from "./VerdictSymbol.tsx";

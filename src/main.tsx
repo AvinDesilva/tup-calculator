@@ -10,12 +10,15 @@ import './styles/machine.css'
 import './styles/parts.css'
 import App from './App.tsx'
 import { AuthProvider } from './contexts/AuthContext.tsx'
+import { installPressFeel } from './lib/pressFeel.ts'
 
 if (import.meta.env.DEV) {
   import('@axe-core/react').then((axe) => {
     axe.default(React, ReactDOM, 1000)
   })
 }
+
+installPressFeel(document)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
