@@ -112,6 +112,8 @@ The whole site is one slot machine (`src/components/Machine/Machine.tsx`): a mar
 - `single`: phones, and iPhone Duo shut. The wing is folded into the main cabinet's glass, as extra pages.
 - `wide` / `tall`: desktop, tablets and iPhone Duo open. The wing slides out to the side, or below. Unfolding reaches the page only as a window resize.
 
+The lever is always on the right edge of the machine, at every size: `lever` on `Machine` puts the main cabinet on the right. Pages without a lever (manual, guide, watchlist) keep it on the left.
+
 The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
 
 `App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.

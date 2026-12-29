@@ -76,13 +76,20 @@
 .machine[data-layout="single"] .bay-wing, .machine[data-layout="single"] .bay-main[data-alone] { flex: 1 1 0; }
 .machine[data-layout="single"] .hinge { display: none; }
 
-/* Opened sideways. The seam sits in the middle, where iPhone Duo folds. */
+/* Opened sideways. The seam sits in the middle, where iPhone Duo folds. The
+   lever's cabinet is on the right, so the arm is on the machine's right side
+   and under the right hand. Pages without a lever read left to right. */
+.machine[data-lever][data-layout="wide"] .bays > * { grid-row: 1; }
+.machine[data-lever][data-layout="wide"] .bay-wing { grid-column: 1; }
+.machine[data-lever][data-layout="wide"] .hinge { grid-column: 2; }
+.machine[data-lever][data-layout="wide"] .bay-main { grid-column: 3; }
 .machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
 .machine[data-layout="tall"] .bays { grid-template-rows: minmax(0, 1.1fr) 14px minmax(0, 1fr); }
 
 @media (min-width: 1100px) {
   .machine[data-layout="wide"] { --gap: 8px; --notch: 6px; --marquee: 62px; --deck: 68px; }
   .machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 5fr) 18px minmax(0, 7fr); }
+  .machine[data-lever][data-layout="wide"] .bays { grid-template-columns: minmax(0, 7fr) 18px minmax(0, 5fr); }
   .machine[data-layout="wide"] .bay { padding: 12px; gap: 10px; }
 }
 
@@ -90,7 +97,7 @@
    these with a feature flag on; without it the seam is still in the middle. */
 @media (horizontal-viewport-segments: 2) {
   .machine[data-layout="wide"] { width: 100%; max-width: none; }
-  .machine[data-layout="wide"] .bays {
+  .machine[data-layout="wide"] .bays, .machine[data-lever][data-layout="wide"] .bays {
     grid-template-columns:
       calc(env(viewport-segment-width 0 0) - 16px)
       calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 14px)
@@ -124,7 +131,9 @@
    frame follows it, and the lights come on once it has locked */
 .machine[data-motion="extending"] .bay-main { animation: clunk 0.24s 0.62s steps(3) both; }
 .machine[data-motion="extending"][data-layout="wide"] { animation: frame-right 0.62s steps(14) both; }
+.machine[data-lever][data-motion="extending"][data-layout="wide"] { animation-name: frame-left; }
 .machine[data-motion="extending"][data-layout="wide"] .bay-wing { animation: slide-right 0.62s steps(14) both; }
+.machine[data-lever][data-motion="extending"][data-layout="wide"] .bay-wing { animation-name: slide-left; }
 .machine[data-motion="extending"][data-layout="tall"] { animation: frame-down 0.62s steps(14) both; }
 .machine[data-motion="extending"][data-layout="tall"] .bay-wing { animation: slide-down 0.62s steps(14) both; }
 .machine[data-motion="extending"] .bay-wing .glass-content { animation: power-on 0.42s 0.66s steps(6) both; }
@@ -132,10 +141,12 @@
 .machine[data-motion="retracting"] { animation: clunk 0.26s steps(3) both; }
 
 @keyframes slide-right { from { transform: translateX(calc(-100% - 14px)); } }
+@keyframes slide-left { from { transform: translateX(calc(100% + 14px)); } }
 @keyframes slide-down { from { transform: translateY(calc(-100% - 14px)); } }
 @keyframes frame-right { from { clip-path: inset(0 50% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes frame-left { from { clip-path: inset(0 0 0 50%); } to { clip-path: inset(0 0 0 0); } }
 @keyframes frame-down { from { clip-path: inset(0 0 46% 0); } to { clip-path: inset(0 0 0 0); } }
-@keyframes clunk { 0% { transform: translate(5px, 0); } 50% { transform: translate(-3px, 2px); } 100% { transform: none; } }
+@keyframes clunk { 0% { transform: translate(-5px, 0); } 50% { transform: translate(3px, 2px); } 100% { transform: none; } }
 @keyframes power-on { 0% { opacity: 0; filter: brightness(3); } 40% { opacity: 1; } 60% { opacity: 0.35; } 100% { opacity: 1; filter: none; } }
 @keyframes chase { to { background-position: 16px 0; } }
 
@@ -305,6 +316,7 @@
 @media (max-height: 759px) and (min-height: 480px) {
   .machine[data-compact] .bay-main { flex-direction: row; }
   .machine[data-compact] .reel-unit { flex: 0 0 156px; gap: 4px; }
+  .machine[data-compact] .reel-unit + .verdict { order: -1; }
   /* The lever stays in reach; the key for the odds and the gauge give way */
   .machine[data-compact] .reel-side { width: 36px; }
   .machine[data-compact] .reel-side .key, .machine[data-compact] .verdict .gauge { display: none; }
@@ -317,10 +329,11 @@
   .machine[data-compact] .stock-name { font-size: 20px; line-height: 0.85; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .machine[data-compact] .verdict-line { line-height: 1; margin-top: 2px; }
 }
-/* On its side: reels on the left, glass on the right, in the same cabinet */
+/* On its side: glass on the left, reels and lever on the right, in the same cabinet */
 @media (max-height: 479px) and (min-width: 540px) {
   .machine[data-layout="single"] { --marquee: 48px; --deck: 44px; }
   .machine[data-layout="single"] .bays { flex-direction: row; }
+  .machine[data-lever][data-layout="single"] .bays { flex-direction: row-reverse; }
   .machine[data-layout="single"] .bay-main { flex: 0 1 44%; overflow: hidden auto; }
   .machine[data-layout="single"] .reels { --size: 60px; --symbol: 48px; }
   .machine[data-layout="single"] .arcade { flex-direction: row; gap: 5px; }
@@ -328,8 +341,17 @@
   .machine[data-layout="single"] .home h2 { font-size: 13px; }
 }
 
-.machine[data-layout="wide"] .reels { --size: 62px; }
-/* Plenty of width and little height: the verdict goes beside the reels */
+/* Browser bars and the home bar take height from an open phone: the reels give
+   it back, so the payout below still shows whole */
+.machine[data-layout="wide"] .reels { --size: clamp(38px, calc(62px - (585px - 100dvh + env(safe-area-inset-top) + env(safe-area-inset-bottom)) * 0.66), 62px); --symbol: min(64px, calc(var(--size) * 1.1)); }
+@media (max-height: 640px) {
+  .machine[data-layout="wide"] .reel-side { flex-direction: row; width: 88px; }
+  .machine[data-layout="wide"] .reel-side .key { order: -1; flex: 0 0 42px; min-width: 0; padding-inline: 0; font-size: 9px; }
+  .machine[data-layout="wide"] .lever { min-height: 0; }
+}
+/* Plenty of width and little height: the verdict goes beside the reels, on the
+   left, so the lever keeps the right edge */
+.machine[data-layout="tall"] .reel-unit + .verdict { order: -1; }
 .machine[data-layout="tall"] .bay-main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); }
 .machine[data-layout="tall"] .bay-main > :is(.glass, .screen, .home) { grid-column: 1 / -1; min-height: 0; }
 .machine[data-layout="tall"] .bay-main:not([data-plates]) > .reel-unit { grid-column: 1 / -1; }
