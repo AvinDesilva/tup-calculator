@@ -11,6 +11,7 @@ import './styles/parts.css'
 import App from './App.tsx'
 import { AuthProvider } from './contexts/AuthContext.tsx'
 import { installPressFeel } from './lib/pressFeel.ts'
+import { fetchLazyParts } from './lazyParts.ts'
 
 if (import.meta.env.DEV) {
   import('@axe-core/react').then((axe) => {
@@ -19,6 +20,9 @@ if (import.meta.env.DEV) {
 }
 
 installPressFeel(document)
+
+if (document.readyState === 'complete') fetchLazyParts()
+else window.addEventListener('load', fetchLazyParts, { once: true })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

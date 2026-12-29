@@ -116,7 +116,9 @@ The lever is always on the right edge of the machine, at every size, in its own 
 
 The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
 
-`App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
+The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
+
+`App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). When a company is found, `useReveal` brings it up in stages (reels, name and verdict, payout, glass and buttons); a tap or key skips to the end. `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
 
 ### Styling
 

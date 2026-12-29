@@ -35,7 +35,7 @@ function ReelsImpl({ faces, spinning }: ReelsProps) {
           <div
             key={spinning ? "spinning" : "stopped"}
             className="reel-strip"
-            style={{ "--cell": cellOf(face.value), "--cells": CELLS.length, "--stop": `${i * 140}ms` } as CSSProperties}
+            style={{ "--cell": cellOf(face.value), "--cells": CELLS.length, "--turns": i } as CSSProperties}
           >
             {CELLS.map((cell, c) => {
               const landed = !spinning && c === cellOf(face.value);
