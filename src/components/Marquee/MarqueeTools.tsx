@@ -6,6 +6,8 @@ import { useCoinScore } from "../../hooks/useCoinScore.ts";
 import { PixelIcon } from "../Machine";
 
 interface MarqueeToolsProps {
+  playing: boolean;
+  onToggleGame: () => void;
   onShowGuide: () => void;
   onShowManual: () => void;
   onSignIn: () => void;
@@ -13,9 +15,10 @@ interface MarqueeToolsProps {
 }
 
 /** The small keys at the right end of the marquee. */
-export function MarqueeTools({ onShowGuide, onShowManual, onSignIn, onWatchlist }: MarqueeToolsProps) {
+export function MarqueeTools({ playing, onToggleGame, onShowGuide, onShowManual, onSignIn, onWatchlist }: MarqueeToolsProps) {
   return (
     <div className="marquee-tools">
+      <button type="button" className="key" onClick={onToggleGame} aria-pressed={playing} aria-label="Coin game" title={playing ? "Stop the coin game" : "Play the coin game"}><PixelIcon name="gamepad" size={18} /></button>
       <button type="button" className="key" onClick={onShowGuide} aria-label="AI integration guide" title="AI integration guide"><PixelIcon name="robot" size={18} /></button>
       <button type="button" className="key" onClick={onShowManual} aria-label="Read methodology" title="Read methodology"><PixelIcon name="book" size={18} /></button>
       <Account onSignIn={onSignIn} onWatchlist={onWatchlist} />
