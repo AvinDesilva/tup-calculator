@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { reachAt, slice } from "./sonar.ts";
+import { placeOf, reachAt, slice } from "./sonar.ts";
+
+describe("placeOf", () => {
+  it("puts the metric at the pin first, however far the wheel has been turned", () => {
+    expect(placeOf(0, 0, 14)).toBe(0);
+    expect(placeOf(3, 3, 14)).toBe(0);
+    expect(placeOf(13, -1, 14)).toBe(0);
+    expect(placeOf(0, -1, 14)).toBe(1);
+    expect(placeOf(2, 31, 14)).toBe(13);
+  });
+});
 
 describe("reachAt", () => {
   it("is the corner's own reach at each corner, all the way round", () => {

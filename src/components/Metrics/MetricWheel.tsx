@@ -3,7 +3,7 @@ import { DUST, HALO, coreOf } from "../../lib/glow.ts";
 import type { RadarMetricPoint } from "../../lib/guruRadar/types.ts";
 import { C } from "../../lib/theme.ts";
 import { useSpring } from "../VerdictCard/useSpring.ts";
-import { reachAt, slice } from "./sonar.ts";
+import { placeOf, reachAt, slice } from "./sonar.ts";
 
 interface MetricWheelProps {
   radar: RadarMetricPoint[];
@@ -26,6 +26,7 @@ const WAIT_MS = 160; // while the static of the channel change clears
 const TURN_MS = 1500;
 const FADE_MS = 500;
 const PING_MS = 550;
+const BEHIND_MS = 70; // a point lights up just after the beam has gone over it, never before
 const TRAIL = 14; // slices of afterglow behind the beam
 const TRAIL_SLICE = 5; // degrees
 const DONE = Infinity;
@@ -74,6 +75,8 @@ export function MetricWheel({ radar, color, step, activeIndex, label }: MetricWh
 
   const draw = useRef<() => void>(() => {});
   useLayoutEffect(() => {
+    const byPlace: number[] = [];
+    radar.forEach((_, i) => { byPlace[placeOf(i, step, radar.length)] = reach(i); });
     draw.current = () => {
       const ms = elapsed.current;
       const turn = Math.max(0, ms / TURN_MS), over = ms >= TURN_MS + FADE_MS;
@@ -83,12 +86,12 @@ export function MetricWheel({ radar, color, step, activeIndex, label }: MetricWh
       spark.current?.setAttribute("opacity", String(glow));
       if (!over) {
         beam.current?.setAttribute("transform", `rotate(${(turn * 360).toFixed(2)} ${cx} ${cy})`);
-        const far = reachAt(radar.map((_, i) => reach(i)), turn), angle = Math.PI / 2 + turn * 2 * Math.PI;
+        const far = reachAt(byPlace, turn), angle = Math.PI / 2 + turn * 2 * Math.PI;
         spark.current?.setAttribute("cx", String(cx + Math.cos(angle) * far));
         spark.current?.setAttribute("cy", String(cy + Math.sin(angle) * far));
       }
       radar.forEach((_, i) => {
-        const since = ms - (i / radar.length) * TURN_MS;
+        const since = ms - BEHIND_MS - (placeOf(i, step, radar.length) / radar.length) * TURN_MS;
         const ping = since < 0 || since > PING_MS ? 1 : since / PING_MS;
         corners.current[i]?.setAttribute("opacity", since < 0 ? "0" : "1");
         pings.current[i]?.setAttribute("r", String(3 + ping * 15));
