@@ -313,8 +313,9 @@
   .machine[data-compact] .reels { --size: 34px; --symbol: 32px; gap: 2px; padding: 2px; }
   .machine[data-compact] .reel-box { padding: 4px; }
   .machine[data-compact] .verdict { flex: 1; min-height: 0; padding: 4px 8px; gap: 6px; }
-  .machine[data-compact] .verdict-name { font-size: 9px; }
-  .machine[data-compact] .stock-name { font-size: 21px; }
+  .machine[data-compact] .verdict-name { font-size: 9px; line-height: 1.2; }
+  .machine[data-compact] .stock-name { font-size: 20px; line-height: 0.85; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .machine[data-compact] .verdict-line { line-height: 1; margin-top: 2px; }
 }
 /* On its side: reels on the left, glass on the right, in the same cabinet */
 @media (max-height: 479px) and (min-width: 540px) {
@@ -352,3 +353,12 @@
 
 /* The plate is as tall as the reels here, so a long name can take two lines */
 .machine[data-layout="tall"] .stock-name { font-size: 30px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* The narrowest phones: smaller reels and lever, so the stock and verdict fit beside them. */
+@media (max-width: 359px) {
+  .machine[data-compact] .reel-unit { flex-basis: 132px; }
+  .machine[data-compact] .reel-side { width: 30px; }
+  .machine[data-compact] .reels { --size: 28px; --symbol: 26px; }
+  .machine[data-compact] .verdict { padding: 4px 6px; gap: 4px; }
+  .machine[data-compact] .verdict-name { font-size: 8px; }
+}
