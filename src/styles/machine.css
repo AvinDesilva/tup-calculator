@@ -1,0 +1,326 @@
+/* The cabinet: wall, frame, cabinets, glass, reels, lever and deck */
+
+.wall {
+  position: relative;
+  height: 100dvh;
+  /* Below this the page scrolls, so nothing is lost when text is zoomed far in */
+  min-height: 330px;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, transparent 20%, rgba(0, 0, 0, 0.72) 90%), url("../assets/wall.png") 0 0 / 192px;
+  image-rendering: pixelated;
+  padding:
+    max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+}
+
+.machine {
+  --gap: 5px;
+  --deck: 56px;
+  --marquee: 54px;
+  position: relative;
+  width: 100%; height: 100%;
+  max-width: 1560px; max-height: 1000px;
+  display: grid;
+  grid-template-rows: var(--marquee) minmax(0, 1fr) var(--deck);
+  gap: var(--gap);
+  padding: var(--gap);
+  background: url("../assets/grime.png") 0 0 / 192px, linear-gradient(180deg, #48140f, #240a08);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 3px 0 var(--paint-hi), inset 3px 0 0 #7a281f, inset 0 -4px 0 #160504, inset -3px 0 0 #1b0706;
+}
+
+/* Painted metal */
+.plate {
+  background: url("../assets/grime.png") 40px 24px / 192px, var(--paint);
+  box-shadow: inset 0 3px 0 var(--paint-hi), inset 0 -3px 0 var(--paint-lo), inset 3px 0 0 rgba(150, 51, 40, 0.5), inset -3px 0 0 rgba(44, 12, 10, 0.7);
+  clip-path: var(--stepped);
+}
+
+/* Bare iron */
+.iron, .bay {
+  background: url("../assets/grime.png") 12px 60px / 192px, var(--iron);
+  box-shadow: inset 0 3px 0 var(--iron-hi), inset 0 -3px 0 var(--iron-lo), inset 3px 0 0 #3a3129, inset -3px 0 0 #15110e;
+  clip-path: var(--stepped);
+}
+
+/* ── Marquee ──────────────────────────────────────────────────────────────── */
+
+.marquee { display: flex; align-items: center; gap: 6px; padding: 0 8px 7px; position: relative; }
+
+.brand {
+  display: flex; align-items: center; height: 40px; padding: 0 4px; flex-shrink: 0;
+  font: 400 17px/1 var(--font-title); color: var(--amber);
+  text-shadow: 3px 3px 0 #2c0c0a, 0 0 14px rgba(255, 181, 46, 0.45);
+}
+.brand-long { flex: 1; min-width: 0; font: 400 11px/1.3 var(--font-label); color: #f3d9a4; text-transform: uppercase; }
+.marquee-tools { display: flex; gap: 4px; margin-left: auto; flex-shrink: 0; }
+
+.bulbs {
+  position: absolute; left: 8px; right: 8px; bottom: 4px; height: 4px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 4px, transparent 4px 16px);
+  opacity: 0.75;
+}
+.machine[data-busy] .bulbs { animation: chase 0.32s steps(4) infinite; opacity: 1; }
+
+/* ── Cabinets ─────────────────────────────────────────────────────────────── */
+
+.bays { min-height: 0; min-width: 0; display: grid; position: relative; }
+.bay { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; position: relative; }
+.bay-main { z-index: 2; }
+.bay-wing { z-index: 1; }
+
+/* Closed: both share one cabinet */
+.machine[data-layout="single"] .bays { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: url("../assets/grime.png") 12px 60px / 192px, var(--iron); box-shadow: inset 0 3px 0 var(--iron-hi), inset 0 -3px 0 var(--iron-lo), inset 3px 0 0 #3a3129, inset -3px 0 0 #15110e; clip-path: var(--stepped); }
+.machine[data-layout="single"] .bay { background: none; box-shadow: none; clip-path: none; padding: 0; }
+.machine[data-layout="single"] .bay-main { flex: 0 0 auto; }
+.machine[data-layout="single"] .bay-wing, .machine[data-layout="single"] .bay-main:not(:has(~ .bay-wing)) { flex: 1 1 0; }
+.machine[data-layout="single"] .hinge { display: none; }
+
+/* Opened sideways. The seam sits in the middle, where iPhone Duo folds. */
+.machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
+.machine[data-layout="tall"] .bays { grid-template-rows: minmax(0, 1.1fr) 14px minmax(0, 1fr); }
+
+@media (min-width: 1100px) {
+  .machine[data-layout="wide"] { --gap: 8px; --notch: 6px; --marquee: 62px; --deck: 68px; }
+  .machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 5fr) 18px minmax(0, 7fr); }
+  .machine[data-layout="wide"] .bay { padding: 12px; gap: 10px; }
+}
+
+/* Half-folded: keep each cabinet on its own half. Safari 27.1 only answers
+   these with a feature flag on; without it the seam is still in the middle. */
+@media (horizontal-viewport-segments: 2) {
+  .machine[data-layout="wide"] { width: 100%; max-width: none; }
+  .machine[data-layout="wide"] .bays {
+    grid-template-columns:
+      calc(env(viewport-segment-width 0 0) - 16px)
+      calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 14px)
+      minmax(0, 1fr);
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  .machine[data-layout="tall"] { max-height: none; }
+  .machine[data-layout="tall"] .bays {
+    grid-template-rows:
+      calc(env(viewport-segment-height 0 0) - var(--marquee) - 21px)
+      calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 14px)
+      minmax(0, 1fr);
+  }
+}
+
+/* The rails the second cabinet rides out on */
+.hinge { position: relative; z-index: 0; display: flex; justify-content: space-evenly; background: var(--void); }
+.machine[data-layout="wide"] .hinge { flex-direction: column; margin: 6px -4px; }
+.machine[data-layout="tall"] .hinge { flex-direction: row; margin: -4px 6px; }
+.hinge i {
+  background: linear-gradient(180deg, #8b7d68 0 3px, #5b4f41 3px 8px, #2a231c 8px 11px, #0c0a08 11px 14px);
+  height: 14px; width: 100%;
+}
+.machine[data-layout="tall"] .hinge i {
+  width: 14px; height: 100%;
+  background: linear-gradient(90deg, #8b7d68 0 3px, #5b4f41 3px 8px, #2a231c 8px 11px, #0c0a08 11px 14px);
+}
+
+/* Opening: the wing rides out from behind the cabinet you were holding, the
+   frame follows it, and the lights come on once it has locked */
+.machine[data-motion="extending"] .bay-main { animation: clunk 0.24s 0.62s steps(3) both; }
+.machine[data-motion="extending"][data-layout="wide"] { animation: frame-right 0.62s steps(14) both; }
+.machine[data-motion="extending"][data-layout="wide"] .bay-wing { animation: slide-right 0.62s steps(14) both; }
+.machine[data-motion="extending"][data-layout="tall"] { animation: frame-down 0.62s steps(14) both; }
+.machine[data-motion="extending"][data-layout="tall"] .bay-wing { animation: slide-down 0.62s steps(14) both; }
+.machine[data-motion="extending"] .bay-wing .glass-content { animation: power-on 0.42s 0.66s steps(6) both; }
+.machine[data-motion="extending"] .bulbs { animation: chase 0.2s steps(4) 5; }
+.machine[data-motion="retracting"] { animation: clunk 0.26s steps(3) both; }
+
+@keyframes slide-right { from { transform: translateX(calc(-100% - 14px)); } }
+@keyframes slide-down { from { transform: translateY(calc(-100% - 14px)); } }
+@keyframes frame-right { from { clip-path: inset(0 50% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes frame-down { from { clip-path: inset(0 0 46% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes clunk { 0% { transform: translate(5px, 0); } 50% { transform: translate(-3px, 2px); } 100% { transform: none; } }
+@keyframes power-on { 0% { opacity: 0; filter: brightness(3); } 40% { opacity: 1; } 60% { opacity: 0.35; } 100% { opacity: 1; filter: none; } }
+@keyframes chase { to { background-position: 16px 0; } }
+
+/* ── Glass ────────────────────────────────────────────────────────────────── */
+
+.screen { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.glass {
+  flex: 1 1 0; min-height: 0; position: relative;
+  background: radial-gradient(ellipse at 50% 0, #211a13, var(--bg) 70%);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 4px 0 #060504, inset 4px 0 0 #0a0807, inset 0 -3px 0 #3f362c, inset -3px 0 0 #2c251f;
+}
+.glass::after { /* scan lines */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 4px);
+}
+/* More above or below: a chunky shadow at that edge */
+.glass::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(180deg, #070605 0 4px, rgba(7, 6, 5, 0.7) 4px 8px, transparent 8px) top / 100% 12px no-repeat,
+    linear-gradient(0deg, #070605 0 4px, rgba(7, 6, 5, 0.75) 4px 12px, rgba(7, 6, 5, 0.35) 12px 20px, transparent 20px) bottom / 100% 24px no-repeat;
+}
+.glass[data-above]::before, .glass[data-below]::before { opacity: 1; }
+.glass[data-above]:not([data-below])::before { background-size: 100% 12px, 0 0; }
+.glass[data-below]:not([data-above])::before { background-size: 0 0, 100% 24px; }
+
+.glass-body {
+  height: 100%; overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #6b5d4b transparent;
+  container: glass / inline-size;
+}
+.glass-content { padding: 14px 14px 18px; min-height: 100%; }
+@media (max-height: 899px) { .glass-content { padding: 8px 14px 8px; } }
+.glass-content.is-fill { height: max(100%, 250px); padding-bottom: 12px; display: flex; flex-direction: column; }
+
+.glass-content:has(> .ticket) { display: flex; }
+
+.channels { display: flex; gap: 4px; flex-shrink: 0; }
+.channel {
+  flex: 1 1 auto; min-width: 0; min-height: 32px; padding: 2px 5px 4px;
+  font: 400 11px/1 var(--font-label); text-transform: uppercase; color: var(--text2);
+  background: #181411; clip-path: var(--stepped); --notch: 3px;
+  box-shadow: inset 0 2px 0 #443a30, inset 0 -3px 0 #0b0908;
+}
+.channel[aria-pressed="true"] { color: var(--void); background: var(--amber); box-shadow: inset 0 2px 0 #ffdd9a, inset 0 -3px 0 #a56a0c; }
+
+/* ── Reels ────────────────────────────────────────────────────────────────── */
+
+.reel-unit { flex-shrink: 0; display: flex; gap: 8px; align-items: stretch; }
+.reel-box {
+  flex: 1; min-width: 0; padding: 8px; position: relative;
+  background: linear-gradient(180deg, #8a6a2c, #4c3713 60%, #2f210b);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 3px 0 #d6ab55, inset 0 -3px 0 #1f1507, inset 3px 0 0 #a9823a, inset -3px 0 0 #2f210b;
+}
+.reels { --size: 62px; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #070605; padding: 4px; }
+.reel { position: relative; overflow: hidden; height: calc(var(--size) * 1.5); background: linear-gradient(180deg, #6d6452, #e9dcbc 30% 70%, #6d6452); }
+.reel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 6, 5, 0.85), transparent 34% 66%, rgba(7, 6, 5, 0.85)); }
+.reel-strip { margin-top: calc(var(--size) * 0.25); transform: translateY(calc(var(--cell) * -100% / var(--cells))); transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); animation: reel-stop 0.9s var(--stop) cubic-bezier(0.2, 1.25, 0.4, 1) backwards; }
+.reel-cell { height: var(--size); display: flex; align-items: center; justify-content: center; font: 400 calc(var(--size) * 0.66)/1 var(--font-title); color: #6f6551; padding-left: 0.08em; }
+.reel-cell[data-landed] { color: #1a1410; }
+.reel-cell[data-dim] { opacity: 0.3; }
+.reel-symbol { width: calc(var(--size) * 0.72); height: calc(var(--size) * 0.72); }
+/* Verdict colours are picked for dark glass; on the pale reel they get a dark outline */
+.reel-cell[data-landed] .reel-symbol { filter: drop-shadow(2px 0 0 #1a1410) drop-shadow(-2px 0 0 #1a1410) drop-shadow(0 2px 0 #1a1410) drop-shadow(0 -2px 0 #1a1410); }
+.payline { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: rgba(190, 30, 20, 0.45); }
+
+.reels[data-spinning] .reel-strip { animation: reel-spin 0.5s linear infinite; }
+.reels[data-spinning] .reel:nth-child(2) .reel-strip { animation-duration: 0.43s; }
+.reels[data-spinning] .reel:nth-child(3) .reel-strip { animation-duration: 0.56s; }
+.reels[data-spinning] .reel-cell { filter: blur(1px); }
+.machine[data-busy] .reel-box { animation: rattle 0.2s steps(2) infinite; }
+
+@keyframes reel-stop { from { transform: none; } }
+@keyframes reel-spin { from { transform: translateY(calc(-1000% / var(--cells))); } to { transform: none; } }
+@keyframes rattle { 50% { transform: translate(1px, 1px); } }
+
+/* ── Lever ────────────────────────────────────────────────────────────────── */
+
+.reel-side { width: 56px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
+.lever { --run: 100%; position: relative; flex: 1; min-height: 72px; touch-action: none; background: #181411; clip-path: var(--stepped); box-shadow: inset 0 3px 0 #0b0908, inset 0 -3px 0 var(--iron-hi); cursor: grab; }
+.lever-slot { position: absolute; inset: 9px 0 9px; container: lever / size; }
+.lever-slot::before { content: ""; position: absolute; left: calc(50% - 5px); width: 10px; top: 4px; bottom: 4px; background: var(--void); box-shadow: 0 0 0 2px #3a3129; }
+.lever-arm {
+  position: absolute; left: calc(50% - 4px); width: 8px;
+  top: calc(12px + (100cqh - 24px) * var(--arm-top)); height: calc((50cqh - 12px) * var(--arm));
+  background: linear-gradient(90deg, #d8ccb2 0 2px, #93866f 2px 5px, #4b4135 5px);
+}
+.lever-ball {
+  position: absolute; left: calc(50% - 14px); width: 28px; height: 28px;
+  top: calc((100cqh - 28px) * var(--pull));
+  background: linear-gradient(135deg, #ffb7a0 0 8px, transparent 8px) 6px 6px / 8px 8px no-repeat, #d42a1b;
+  box-shadow: inset -4px -4px 0 #7c130b, inset 4px 4px 0 #f4553c;
+  clip-path: polygon(8px 0, 20px 0, 20px 4px, 24px 4px, 24px 8px, 28px 8px, 28px 20px, 24px 20px, 24px 24px, 20px 24px, 20px 28px, 8px 28px, 8px 24px, 4px 24px, 4px 20px, 0 20px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
+}
+.lever:not([data-held]) .lever-arm, .lever:not([data-held]) .lever-ball { transition: top 0.22s cubic-bezier(0.3, 1.4, 0.6, 1), height 0.22s; }
+.lever:disabled .lever-ball { background-color: #6b5d4b; box-shadow: inset -4px -4px 0 #3a3129, inset 4px 4px 0 #8b7d68; }
+.lamp { width: 8px; height: 8px; background: var(--teal); box-shadow: 0 0 8px var(--teal); flex-shrink: 0; }
+.lever-lamp { position: absolute; right: 5px; top: 7px; }
+
+/* ── Verdict plate, under the reels ───────────────────────────────────────── */
+
+.verdict { flex-shrink: 0; min-width: 0; padding: 8px 12px 9px; background: #0c0a08; clip-path: var(--stepped); box-shadow: inset 0 3px 0 #050403, inset 0 -2px 0 #3a3129; display: flex; align-items: center; gap: 10px; min-height: 58px; }
+.verdict-text { flex: 1; min-width: 0; }
+.verdict-name { font: 400 13px/1.35 var(--font-title); text-transform: uppercase; }
+.verdict-sub { font-size: 18px; line-height: 1.15; color: var(--text2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.verdict-sub b { font-weight: 400; color: var(--text1); }
+
+.gauge { height: 8px; background: #050403; margin-top: 6px; }
+.gauge > span { display: block; height: 100%; transition: width 0.7s steps(12); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+
+/* ── Deck ─────────────────────────────────────────────────────────────────── */
+
+.deck { padding: 6px 7px; }
+.deck-row { height: 100%; display: flex; gap: 5px; }
+.arcade {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font: 400 10px/1 var(--font-label); text-transform: uppercase; letter-spacing: -0.02em; color: #e0cfab;
+  background: #1c1713; clip-path: var(--stepped); padding: 2px 2px 7px;
+  box-shadow: inset 0 3px 0 #574b3e, inset 0 -6px 0 #0a0807;
+}
+.arcade:hover:not(:disabled, [aria-pressed="true"]) { color: #fff6dd; background: #2a221c; }
+.arcade:active:not(:disabled), .arcade[aria-pressed="true"] { padding: 6px 2px 3px; }
+.arcade[aria-pressed="true"] { color: #1a1206; background: var(--amber); box-shadow: inset 0 4px 0 #8f5c0a, inset 0 -2px 0 #ffdd9a; }
+.arcade[data-tone="hot"] { color: #fff0e2; background: #b3241a; box-shadow: inset 0 3px 0 #ee5b45, inset 0 -6px 0 #5f0e08; }
+.arcade[data-tone="hot"]:hover:not(:disabled) { background: #c4291d; }
+.arcade:disabled { color: var(--text3); opacity: 0.75; }
+@media (min-width: 700px) { .arcade { flex-direction: row; gap: 10px; font-size: 13px; letter-spacing: 0; } }
+
+/* ── The closed machine, by height ────────────────────────────────────────── */
+
+.machine[data-layout="single"] .reels { --size: 62px; }
+.machine[data-layout="single"] .glass-content { padding: 10px 12px 14px; }
+@media (max-width: 359px) { .arcade { font-size: 9px; } }
+/* The last reel already shows the symbol */
+.machine[data-layout="single"] .verdict-icon { display: none; }
+.machine[data-layout="single"] .verdict-name { font-size: 12px; }
+.machine[data-layout="single"] .verdict { padding-block: 6px 7px; }
+
+@media (min-height: 760px) {
+  .machine[data-layout="single"] .reels { --size: 72px; }
+}
+/* Away from the payout, the reels shrink into a corner and the glass takes the room */
+@media (max-height: 759px) and (min-height: 480px) {
+  .machine[data-compact] .bay-main { flex-direction: row; }
+  .machine[data-compact] .reel-unit { flex: 0 0 142px; }
+  .machine[data-compact] .reel-side, .machine[data-compact] .verdict .gauge { display: none; }
+  .machine[data-compact] .reels { --size: 34px; }
+  .machine[data-compact] .reel-box { padding: 5px; }
+  .machine[data-compact] .verdict { flex: 1; min-height: 0; padding: 4px 8px; gap: 6px; }
+  .machine[data-compact] .verdict-name { font-size: 9px; }
+  .machine[data-compact] .verdict-rest { position: absolute; clip-path: inset(50%); }
+  .machine[data-compact] .verdict-sub { font-size: 17px; -webkit-line-clamp: 1; }
+}
+/* On its side: reels on the left, glass on the right, in the same cabinet */
+@media (max-height: 479px) and (min-width: 540px) {
+  .machine[data-layout="single"] { --marquee: 48px; --deck: 44px; }
+  .machine[data-layout="single"] .bays { flex-direction: row; }
+  .machine[data-layout="single"] .bay-main { flex: 0 1 44%; overflow: hidden auto; }
+  .machine[data-layout="single"] .reels { --size: 60px; }
+  .machine[data-layout="single"] .arcade { flex-direction: row; gap: 5px; }
+  .machine[data-layout="single"] .verdict-name { font-size: 10px; }
+  .machine[data-layout="single"] .home h2 { font-size: 13px; }
+}
+
+.machine[data-layout="wide"] .reels { --size: 62px; }
+/* Plenty of width and little height: the verdict goes beside the reels */
+.machine[data-layout="tall"] .bay-main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); }
+.machine[data-layout="tall"] .bay-main > :is(.glass, .screen, .home) { grid-column: 1 / -1; min-height: 0; }
+.machine[data-layout="tall"] .bay-main > .reel-unit:has(+ :not(.verdict)) { grid-column: 1 / -1; }
+.machine[data-layout="tall"] .bay-main > .verdict + .verdict { grid-column: 1 / -1; }
+.machine[data-layout="tall"] .bay-main:has(> .verdict + .verdict) { grid-template-rows: auto auto minmax(0, 1fr); }
+.machine[data-layout="tall"] .verdict-name { font-size: 12px; }
+.machine[data-layout="tall"] .reels { --size: 66px; }
+@media (min-height: 1000px) { .machine[data-layout="tall"] .reels { --size: 92px; } }
+@media (min-width: 1100px) and (min-height: 760px) {
+  .machine[data-layout="wide"] .reels { --size: clamp(80px, 12vh, 128px); }
+  .machine[data-layout="wide"] .reel-side { width: 76px; }
+  .machine[data-layout="wide"] .verdict-name { font-size: 17px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Still reels would look like a result, so while loading they are blank */
+  .reels[data-spinning] .reel-cell { visibility: hidden; }
+}

@@ -1,5 +1,6 @@
+import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { C } from "../../lib/theme.ts";
+import { Glass, PixelIcon } from "../Machine";
 
 interface SignupPromptProps {
   onCreateAccount: () => void;
@@ -7,88 +8,40 @@ interface SignupPromptProps {
 }
 
 export function SignupPrompt({ onCreateAccount, onDismiss }: SignupPromptProps) {
-  return createPortal(
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)",
-        background: "rgba(0,0,0,0.45)",
-        animation: "fadeInUp 0.3s ease both",
-      }}
-    >
-      {/* Full-screen button behind the card — click-to-dismiss */}
-      <button
-        aria-label="Dismiss"
-        onClick={onDismiss}
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: "transparent",
-          border: "none",
-          cursor: "default",
-        }}
-      />
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Create a free account"
-        style={{
-          position: "relative",
-          zIndex: 1,
-          background: "#1a1a1a",
-          border: `1px solid ${C.accent}`,
-          padding: "32px 28px",
-          maxWidth: "360px",
-          width: "calc(100% - 48px)",
-          boxShadow: "0 24px 64px rgba(0,0,0,0.6)",
-        }}
-      >
-        <p style={{ fontSize: "14px", color: C.text1, margin: "0 0 20px", lineHeight: 1.65, fontFamily: C.body }}>
-          You've searched 5 stocks &mdash; create a free account to save them to your watchlist.
-        </p>
-        <div style={{ display: "flex", gap: "10px" }}>
-          <button
-            onClick={() => { onDismiss(); onCreateAccount(); }}
-            style={{
-              padding: "9px 18px",
-              fontSize: "10px",
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              background: C.accent,
-              color: "#080808",
-              border: "none",
-              cursor: "pointer",
-              fontFamily: C.body,
-            }}
-          >
-            Create Account
-          </button>
-          <button
-            onClick={onDismiss}
-            style={{
-              padding: "9px 18px",
-              fontSize: "10px",
-              fontWeight: 700,
-              letterSpacing: "0.12em",
-              textTransform: "uppercase",
-              background: "transparent",
-              color: C.text3,
-              border: `1px solid ${C.borderWeak}`,
-              cursor: "pointer",
-              fontFamily: C.body,
-            }}
-          >
-            Maybe Later
-          </button>
-        </div>
+  useEffect(() => {
+    const before = document.activeElement;
+    const buttons = [...(dialogRef.current?.querySelectorAll("button") ?? [])];
+    buttons[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onDismiss();
+      if (e.key !== "Tab") return;
+      e.preventDefault();
+      const next = buttons.indexOf(document.activeElement as HTMLButtonElement) + (e.shiftKey ? -1 : 1);
+      buttons[(next + buttons.length) % buttons.length]?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (before instanceof HTMLElement) before.focus();
+    };
+  }, [onDismiss]);
+
+  return createPortal(
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div className="shade" onClick={e => { if (e.target === e.currentTarget) onDismiss(); }}>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-label="Create a free account" className="hatch plate">
+        <Glass label="Create a free account">
+          <div className="ticket">
+            <PixelIcon name="star" size={36} color="var(--amber)" />
+            <p className="prose">You&apos;ve searched 5 stocks. Create a free account to save them to your watchlist.</p>
+            <div className="ticket-keys">
+              <button type="button" className="key" data-tone="go" onClick={() => { onDismiss(); onCreateAccount(); }}>Create Account</button>
+              <button type="button" className="key" onClick={onDismiss}>Maybe Later</button>
+            </div>
+          </div>
+        </Glass>
       </div>
     </div>,
     document.body,

@@ -37,9 +37,6 @@ function PriceProjectionGraphImpl({
   dividendYield,
 }: PriceProjectionGraphProps) {
   const { symbol, money } = useMoney();
-  const body = C.body;
-  const mono = C.mono;
-
   const [viewYears, setViewYears] = useState<2 | 5 | 10>(2);
   const [showSma, setShowSma] = useState(true);
 
@@ -134,8 +131,8 @@ function PriceProjectionGraphImpl({
   const lineStyle = (s: GrowthScenario): { strokeOpacity: number; strokeWidth: number } => {
     const effective = introScenario ?? growthScenario;
     return {
-      strokeOpacity: effective === s ? 1 : 0.3,
-      strokeWidth:   effective === s ? 2.5 : 1.5,
+      strokeOpacity: effective === s ? 1 : 0.45,
+      strokeWidth:   effective === s ? 4 : 2,
     };
   };
 
@@ -146,15 +143,13 @@ function PriceProjectionGraphImpl({
 
   const tooltipContent = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (props: any) => <ChartTooltip {...props} currentPrice={currentPrice} tickFmt={tickFmt} mono={mono} />,
-    [currentPrice, mono, tickFmt],
+    (props: any) => <ChartTooltip {...props} currentPrice={currentPrice} tickFmt={tickFmt} />,
+    [currentPrice, tickFmt],
   );
 
   if (currentPrice <= 0) {
     return (
-      <div style={{ height: "260px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <span style={{ fontSize: "11px", color: C.text2, fontFamily: body }}>No price data</span>
-      </div>
+      <p className="prose">No price data</p>
     );
   }
 
@@ -163,10 +158,10 @@ function PriceProjectionGraphImpl({
   const showBase = introPhase === "base"  || introPhase === "done";
 
   return (
-    <div style={{ height: "100%", display: "flex", flexDirection: "column" }}>
-      <ViewWindowToggle viewYears={viewYears} setViewYears={setViewYears} body={body} />
+    <div className="graph">
+      <ViewWindowToggle viewYears={viewYears} setViewYears={setViewYears} />
 
-      <div style={{ flex: 1, minHeight: 0 }}>
+      <div className="chart">
         <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: -1, height: 1 }}>
           <ComposedChart
             key={chartKey}
@@ -175,45 +170,46 @@ function PriceProjectionGraphImpl({
             title="Price projection chart"
             desc={hasProjection ? "Historical prices and bear, base, and bull scenario projections" : "Historical prices"}
           >
-            <CartesianGrid stroke="rgba(255,255,255,0.04)" vertical={false} />
+            <CartesianGrid stroke={C.borderWeak} strokeDasharray="3 6" vertical={false} />
 
             <XAxis
               dataKey="label"
-              tick={{ fill: "#888", fontSize: 9, fontFamily: mono }}
+              tick={{ fill: C.text2, fontSize: 16, fontFamily: C.mono }}
               tickLine={false}
               axisLine={false}
-              interval={Math.floor(chartData.length / 8)}
+              interval="preserveStart"
+              minTickGap={28}
             />
             <YAxis
               orientation="right"
-              tick={{ fill: "#888", fontSize: 9, fontFamily: mono }}
+              tick={{ fill: C.text2, fontSize: 16, fontFamily: C.mono }}
               tickLine={false}
               axisLine={false}
               tickFormatter={tickFmt}
-              width={48}
+              width={52}
               domain={yDomain}
             />
 
             <Tooltip
               content={tooltipContent}
-              cursor={{ stroke: "rgba(255,255,255,0.12)", strokeWidth: 1 }}
+              cursor={{ stroke: C.border, strokeWidth: 3 }}
             />
 
             {/* Vertical marker at today */}
             <ReferenceLine
               x={todayLabel}
-              stroke="rgba(255,255,255,0.18)"
-              strokeDasharray="3 3"
-              strokeWidth={1}
+              stroke={C.text3}
+              strokeDasharray="3 6"
+              strokeWidth={3}
             />
 
             {/* 200-day SMA */}
             <Line
-              type="monotone"
+              type="linear"
               dataKey="sma"
               stroke={smaColor}
-              strokeOpacity={0.45}
-              strokeWidth={1.5}
+              strokeOpacity={0.7}
+              strokeWidth={2}
               dot={false}
               activeDot={false}
               connectNulls={false}
@@ -227,12 +223,12 @@ function PriceProjectionGraphImpl({
 
             {/* Historical — gold solid */}
             <Line
-              type="monotone"
+              type="linear"
               dataKey="historical"
               stroke={C.accent}
-              strokeWidth={2}
+              strokeWidth={3}
               dot={false}
-              activeDot={{ r: 4, fill: C.accent, strokeWidth: 0 }}
+              activeDot={{ r: 5, fill: C.accent, strokeWidth: 0 }}
               connectNulls={false}
               isAnimationActive={true}
               animationBegin={0}
@@ -243,12 +239,12 @@ function PriceProjectionGraphImpl({
             {/* Bear — mounts at t≈900ms; draws immediately with animationBegin=0 */}
             {showBear && (
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="bear"
                 stroke={COLORS.bear}
-                strokeDasharray="6 3"
+                strokeDasharray="9 6"
                 dot={false}
-                activeDot={{ r: 4, fill: COLORS.bear, strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: COLORS.bear, strokeWidth: 0 }}
                 connectNulls={false}
                 isAnimationActive={true}
                 animationBegin={0}
@@ -261,12 +257,12 @@ function PriceProjectionGraphImpl({
             {/* Bull — mounts at t≈1500ms */}
             {showBull && (
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="bull"
                 stroke={COLORS.bull}
-                strokeDasharray="6 3"
+                strokeDasharray="9 6"
                 dot={false}
-                activeDot={{ r: 4, fill: COLORS.bull, strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: COLORS.bull, strokeWidth: 0 }}
                 connectNulls={false}
                 isAnimationActive={true}
                 animationBegin={0}
@@ -279,12 +275,12 @@ function PriceProjectionGraphImpl({
             {/* Base — mounts at t≈2100ms */}
             {showBase && (
               <Line
-                type="monotone"
+                type="linear"
                 dataKey="base"
                 stroke={COLORS.base}
-                strokeDasharray="6 3"
+                strokeDasharray="9 6"
                 dot={false}
-                activeDot={{ r: 4, fill: COLORS.base, strokeWidth: 0 }}
+                activeDot={{ r: 5, fill: COLORS.base, strokeWidth: 0 }}
                 connectNulls={false}
                 isAnimationActive={true}
                 animationBegin={0}
@@ -312,7 +308,7 @@ function PriceProjectionGraphImpl({
       })()}
 
       {missingNote && (
-        <p style={{ fontSize: "11px", color: C.text2, fontFamily: body, lineHeight: 1.6, textAlign: "center", margin: "10px 0 0" }}>
+        <p className="fine">
           {missingNote}
         </p>
       )}
@@ -324,7 +320,6 @@ function PriceProjectionGraphImpl({
         showSma={showSma}
         setShowSma={setShowSma}
         sma200={sma200}
-        body={body}
         introScenario={introScenario}
         introPending={introPhase === "pending"}
         onIntroCancel={() => {

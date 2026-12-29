@@ -59,8 +59,8 @@ TUP Calculator is a single-page React 19 application built with TypeScript and V
 ```
 src/
 ├── App.tsx                  # Root component — all state, layout, orchestration
-├── App.css                  # Keyframe animations + responsive media query overrides
-├── index.css                # Global resets (box-sizing, body, focus-visible, sr-only)
+├── styles/                  # base.css (tokens, resets), machine.css (cabinet), parts.css (contents)
+├── assets/                  # Pixel textures, made by scripts/make-textures.mjs
 ├── hooks/
 │   ├── useTickerFetch.ts     # Ticker lookup orchestration hook (extracted from App)
 │   └── useTickerFetch.types.ts
@@ -75,26 +75,26 @@ src/
 │   ├── utils.ts             # Number formatting helpers
 │   └── devData.ts           # Hardcoded AAPL data for local dev (no API key needed)
 ├── components/              # Folder-per-component structure
-│   ├── CompactTickerBar/     # Condensed ticker display after lookup
-│   ├── CompanyScorecard/     # Earnings surprises + cash flow history
+│   ├── Backtesting/          # Past verdicts and how they turned out
+│   ├── CompanyScorecard/     # Business lifecycle chart
 │   ├── DataSections/         # Financial data display sections
 │   │   ├── EnterpriseValue/
 │   │   ├── GrowthAssumptions/
 │   │   ├── TechnicalValidation/
 │   │   └── YearByYearBreakdown/
 │   ├── DiceFilterBar/        # Random stock filter controls + SectorDropdown
-│   ├── HeroSearch/           # Ticker search input (hero section)
-│   ├── Masthead/             # App header and branding
-│   ├── MethodologyPage/      # Full methodology explanation
-│   │   ├── CalloutBlock.tsx
-│   │   ├── FormulaBlock.tsx
-│   │   ├── SectionNum.tsx
-│   │   └── SubHead.tsx
+│   ├── Home/                 # Front of the machine and the paytable
+│   ├── Machine/              # Cabinet, glass, reels, lever, pixel icons, layout hook
+│   ├── Marquee/              # Search and header keys
+│   ├── MethodologyPage/      # The manual, in pages
+│   ├── Metrics/              # Metric wheel and guru scores
+│   ├── ReelUnit/             # Reels with the lever and odds key
+│   ├── Results/              # Tabs and pages for one company
+│   ├── RollMessages/         # Random stock progress, matches and errors
 │   ├── Table/                # Year-by-year EPS compounding breakdown
 │   ├── TickerSearch/         # Typeahead ticker search + SearchDropdown
-│   ├── ValuationContext/     # Lynch PEG, DCF delta, Altman Z, Piotroski F
-│   ├── VerdictCard/          # Payback result + verdict badge
-│   └── primitives/           # Shared UI primitives (Field, DataRow, SectionLabel, ErrorDisplay)
+│   ├── VerdictCard/          # Verdict plate and payout panel
+│   └── primitives/           # Shared UI primitives
 
 server/
 ├── index.js                  # Express entry point (EC2, port 3001)

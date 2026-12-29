@@ -1,4 +1,4 @@
-import { C } from "../../lib/theme.ts";
+import { PixelIcon } from "../Machine";
 
 interface WatchlistButtonProps {
   ticker: string;
@@ -13,25 +13,9 @@ export function WatchlistButton({ ticker, isInWatchlist, isAuthenticated, onTogg
     : isAuthenticated
       ? `Add ${ticker} to watchlist`
       : "Sign in to save to watchlist";
-
   return (
-    <button
-      onClick={onToggle}
-      aria-label={label}
-      title={label}
-      style={{
-        background: "none",
-        border: "none",
-        cursor: "pointer",
-        padding: "6px 10px",
-        fontSize: "16px",
-        color: isInWatchlist ? C.accent : C.text3,
-        transition: "color 0.15s",
-        lineHeight: 1,
-        flexShrink: 0,
-      }}
-    >
-      {isInWatchlist ? "\u2605" : "\u2606"}
+    <button type="button" className="key" onClick={onToggle} aria-label={label} title={label}>
+      <PixelIcon name={isInWatchlist ? "star" : "starOutline"} size={18} color={isInWatchlist ? "var(--amber)" : undefined} />
     </button>
   );
 }

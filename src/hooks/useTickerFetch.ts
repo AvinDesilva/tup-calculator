@@ -23,7 +23,7 @@ import type { ValuationState, ScorecardState, UseTickerFetchReturn, DiceStatusSt
 
 // ─── Constants & helpers ──────────────────────────────────────────────────────
 
-const DICE_PHRASES = ["Rolling...", "Scanning...", "Searching...", "Thinking...", "Casting...", "Praying..."];
+const DICE_PHRASES = ["Spinning...", "Shuffling...", "Searching...", "Nudging...", "Holding...", "Praying..."];
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -205,7 +205,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
     const showRateLimit = (seconds: number | null) => {
       setRetryAfter(seconds);
-      setError("API rate limit reached. Roll again in a moment to pick up where you left off.");
+      setError("API rate limit reached. Pull again in a moment to pick up where you left off.");
     };
 
     try {
@@ -268,7 +268,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
       if (isCancelled()) return;
       setDiceStatus(null);
       if (e instanceof RateLimitError) showRateLimit(e.retryAfter);
-      else setError(e instanceof Error ? e.message : "Failed to roll dice.");
+      else setError(e instanceof Error ? e.message : "The machine jammed. Pull again.");
     }
     setRollingDice(false);
   };
