@@ -144,6 +144,7 @@
 .wheel { flex: 1 1 0; min-height: 150px; min-width: 0; position: relative; overflow: hidden; }
 /* Out of the flow, so its measured size can't hold the box open */
 .wheel svg { position: absolute; inset: 0; }
+.wheel .dust { animation-duration: 3s; }
 .wheel-label { font: 400 16px/1 var(--font-read); }
 
 .metric { flex: 0 0 auto; display: flex; flex-direction: column; gap: 6px; min-width: 0; }

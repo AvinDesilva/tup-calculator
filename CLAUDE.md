@@ -116,7 +116,7 @@ The lever is always on the right edge of the machine, at every size, in its own 
 
 The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
 
-The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there.
+The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there. The metric wheel (`MetricWheel`) is drawn in the same light, by a sonar sweep that goes round once. They share `src/lib/glow.ts`.
 
 The charts and the pages off the first screen load right after it (`src/lazyParts.ts`).
 
