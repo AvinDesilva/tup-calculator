@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { C, inputShared } from "../../lib/theme.ts";
 
 interface LoginFormProps {
   onSubmit: (email: string, password: string) => Promise<void>;
@@ -22,9 +21,9 @@ export function LoginForm({ onSubmit, error }: LoginFormProps) {
   };
 
   return (
-    <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-      <div>
-        <label htmlFor="login-email" style={{ display: "block", fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: C.text3, marginBottom: "8px" }}>
+    <form onSubmit={handleSubmit} className="form">
+      <div className="field">
+        <label htmlFor="login-email" className="label">
           Email
         </label>
         <input
@@ -34,13 +33,12 @@ export function LoginForm({ onSubmit, error }: LoginFormProps) {
           autoComplete="email"
           value={email}
           onChange={e => setEmail(e.target.value)}
-          style={{ ...inputShared, fontSize: "14px" }}
           aria-describedby={error ? "login-error" : undefined}
         />
       </div>
 
-      <div>
-        <label htmlFor="login-password" style={{ display: "block", fontSize: "9px", fontWeight: 700, letterSpacing: "0.15em", textTransform: "uppercase", color: C.text3, marginBottom: "8px" }}>
+      <div className="field">
+        <label htmlFor="login-password" className="label">
           Password
         </label>
         <input
@@ -50,12 +48,11 @@ export function LoginForm({ onSubmit, error }: LoginFormProps) {
           autoComplete="current-password"
           value={password}
           onChange={e => setPassword(e.target.value)}
-          style={{ ...inputShared, fontSize: "14px" }}
         />
       </div>
 
       {error && (
-        <div id="login-error" role="alert" style={{ fontSize: "12px", color: "#e74c3c", fontFamily: C.body }}>
+        <div id="login-error" role="alert" className="error">
           {error}
         </div>
       )}
@@ -63,20 +60,9 @@ export function LoginForm({ onSubmit, error }: LoginFormProps) {
       <button
         type="submit"
         disabled={submitting}
-        style={{
-          padding: "12px",
-          fontSize: "11px",
-          fontWeight: 700,
-          letterSpacing: "0.12em",
-          textTransform: "uppercase",
-          background: C.accent,
-          color: "#080808",
-          border: "none",
-          cursor: submitting ? "wait" : "pointer",
-          fontFamily: C.body,
-          opacity: submitting ? 0.6 : 1,
-          transition: "opacity 0.15s",
-        }}
+        className="key"
+        data-tone="go"
+        data-wide
       >
         {submitting ? "Signing in..." : "Sign In"}
       </button>

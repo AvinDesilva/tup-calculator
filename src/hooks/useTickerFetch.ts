@@ -6,7 +6,7 @@ import type { ForecastGrowth } from "../lib/verdictCard/growthScenarios.ts";
 import { toInputState } from "../lib/verdictCard/toInputState.ts";
 import { lookupTicker, lookupTickerForScreen, fetchFilteredPool, fmpPacer, RateLimitError, StockDataError } from "../lib/tickerSearch/api.ts";
 import {
-  BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS,
+  BATCH_SIZE, MAX_CHECKS, BATCH_REQUESTS, BATCH_DELAY_MS, SCREEN_TIMEOUT_MS, FULL_TIMEOUT_MS, MIN_SPIN_MS,
 } from "./diceRoll.constants.ts";
 import { DiceMemory } from "../lib/diceRoll/memory.ts";
 import { rollForStock } from "../lib/diceRoll/roll.ts";
@@ -23,7 +23,7 @@ import type { ValuationState, ScorecardState, UseTickerFetchReturn, DiceStatusSt
 
 // ─── Constants & helpers ──────────────────────────────────────────────────────
 
-const DICE_PHRASES = ["Rolling...", "Scanning...", "Searching...", "Thinking...", "Casting...", "Praying..."];
+const DICE_PHRASES = ["Spinning...", "Shuffling...", "Searching...", "Nudging...", "Holding...", "Praying..."];
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -198,6 +198,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
   const rollDice = async (filters: RollFilters = rollFilters) => {
     const rollId = ++rollIdRef.current;
     const isCancelled = () => rollId !== rollIdRef.current;
+    const startedAt = performance.now();
     setRollingDice(true);
     setError("");
     setRetryAfter(null);
@@ -205,7 +206,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
 
     const showRateLimit = (seconds: number | null) => {
       setRetryAfter(seconds);
-      setError("API rate limit reached. Roll again in a moment to pick up where you left off.");
+      setError("API rate limit reached. Pull again in a moment to pick up where you left off.");
     };
 
     try {
@@ -232,8 +233,17 @@ export function useTickerFetch(): UseTickerFetchReturn {
         batchSize: BATCH_SIZE,
         batchDelay: () => Math.max(BATCH_DELAY_MS, fmpPacer.waitFor(BATCH_REQUESTS)),
       });
+      // A stock can turn up at once, but a pull should still feel like a spin.
+      // Until it is shown it doesn't count as seen: the pull can still be stopped.
+      const found = outcome.kind === "match" ? { ticker: outcome.ticker, payback: diceMemory.seenPayback(outcome.ticker) } : null;
+      if (found) diceMemory.forgetSeen([found.ticker]);
       diceMemory.save();
+      await new Promise(done => setTimeout(done, MIN_SPIN_MS - (performance.now() - startedAt)));
       if (isCancelled()) return;
+      if (found) {
+        diceMemory.markSeen(found.ticker, found.payback);
+        diceMemory.save();
+      }
       const { stats } = outcome;
 
       switch (outcome.kind) {
@@ -268,7 +278,7 @@ export function useTickerFetch(): UseTickerFetchReturn {
       if (isCancelled()) return;
       setDiceStatus(null);
       if (e instanceof RateLimitError) showRateLimit(e.retryAfter);
-      else setError(e instanceof Error ? e.message : "Failed to roll dice.");
+      else setError(e instanceof Error ? e.message : "The machine jammed. Pull again.");
     }
     setRollingDice(false);
   };

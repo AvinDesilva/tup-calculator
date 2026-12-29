@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { C } from "../../lib/theme.ts";
 
 declare global {
   interface Window {
@@ -16,27 +15,34 @@ declare global {
 
 interface GoogleButtonProps {
   onToken: (idToken: string) => void;
+  /** Whether the person can see it. It is drawn before that, so it is ready. */
+  visible: boolean;
 }
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-export function GoogleButton({ onToken }: GoogleButtonProps) {
+export function GoogleButton({ onToken, visible }: GoogleButtonProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const initialized = useRef(false);
+  const drawnWidth = useRef(0);
+  const handler = useRef(onToken);
+  useEffect(() => { handler.current = onToken; }, [onToken]);
 
   useEffect(() => {
-    if (!GOOGLE_CLIENT_ID || initialized.current) return;
+    if (!GOOGLE_CLIENT_ID) return;
     const clientId = GOOGLE_CLIENT_ID;
 
-    function init() {
-      if (!window.google || !containerRef.current || initialized.current) return;
-      initialized.current = true;
-      const width = Math.min(400, Math.max(200, containerRef.current.offsetWidth));
-      window.google.accounts.id.initialize({
-        client_id: clientId,
-        callback: (response) => onToken(response.credential),
-      });
-      window.google.accounts.id.renderButton(containerRef.current, {
+    // Google's button has a fixed width, so it is only drawn again when that changes
+    function draw() {
+      const el = containerRef.current;
+      if (!window.google || !el) return;
+      const width = Math.min(400, Math.max(200, el.offsetWidth));
+      if (width === drawnWidth.current) return;
+      if (!drawnWidth.current) {
+        window.google.accounts.id.initialize({ client_id: clientId, callback: response => handler.current(response.credential) });
+      }
+      drawnWidth.current = width;
+      el.replaceChildren();
+      window.google.accounts.id.renderButton(el, {
         type: "standard",
         shape: "rectangular",
         theme: "filled_black",
@@ -47,26 +53,22 @@ export function GoogleButton({ onToken }: GoogleButtonProps) {
     }
 
     if (window.google) {
-      init();
-    } else {
-      // Wait for script to load
-      const check = setInterval(() => {
-        if (window.google) { clearInterval(check); init(); }
-      }, 200);
-      return () => clearInterval(check);
+      draw();
+      return;
     }
-  }, [onToken]);
+    // Wait for script to load
+    const check = setInterval(() => {
+      if (window.google) { clearInterval(check); draw(); }
+    }, 200);
+    return () => clearInterval(check);
+  }, [visible]);
 
   if (!GOOGLE_CLIENT_ID) return null;
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", gap: "12px", margin: "4px 0 16px" }}>
-        <div style={{ flex: 1, height: "1px", background: C.borderWeak }} />
-        <span style={{ fontSize: "9px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: C.text3 }}>or</span>
-        <div style={{ flex: 1, height: "1px", background: C.borderWeak }} />
-      </div>
-      <div ref={containerRef} style={{ display: "flex", justifyContent: "center", borderRadius: "4px", overflow: "hidden", colorScheme: "dark" }} />
+      <div className="label" style={{ textAlign: "center", marginBottom: 12 }}>or</div>
+      <div ref={containerRef} className="google-key" />
     </div>
   );
 }

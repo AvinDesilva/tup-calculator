@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { C, toggleBtn } from "../../lib/theme.ts";
 import { useAuth } from "../../contexts/useAuth.ts";
 import { LoginForm } from "./LoginForm.tsx";
 import { RegisterForm } from "./RegisterForm.tsx";
+import { Glass, PixelIcon } from "../Machine";
 import { GoogleButton } from "./GoogleButton.tsx";
 
 type AuthTab = "login" | "register";
@@ -14,22 +14,46 @@ interface AuthModalProps {
   initialTab?: AuthTab;
 }
 
+const WARM_UP_MS = 3000;
+
+/** Signing in and creating an account. Google's button takes a while to load, so
+ *  once the page has settled the pop-up is kept ready out of sight. */
 export function AuthModal({ isOpen, onClose, initialTab = "login" }: AuthModalProps) {
-  if (!isOpen) return null;
-  return <AuthModalContent initialTab={initialTab} onClose={onClose} />;
+  const { isAuthenticated, loading } = useAuth();
+  const [warm, setWarm] = useState(false);
+  useEffect(() => {
+    if (loading || isAuthenticated) return;
+    const timer = setTimeout(() => setWarm(true), WARM_UP_MS);
+    return () => clearTimeout(timer);
+  }, [loading, isAuthenticated]);
+
+  if (!isOpen && (!warm || isAuthenticated)) return null;
+  return <AuthModalContent isOpen={isOpen} initialTab={initialTab} onClose={onClose} />;
 }
 
-function AuthModalContent({ initialTab, onClose }: { initialTab: AuthTab; onClose: () => void }) {
+function AuthModalContent({ isOpen, initialTab, onClose }: { isOpen: boolean; initialTab: AuthTab; onClose: () => void }) {
   const [tab, setTab] = useState<AuthTab>(initialTab);
   const [error, setError] = useState("");
   const { login, register, loginWithGoogle } = useAuth();
   const modalRef = useRef<HTMLDivElement>(null);
-  const triggerElRef = useRef<Element | null>(document.activeElement);
+
+  const [wasOpen, setWasOpen] = useState(isOpen);
+  if (wasOpen !== isOpen) {
+    setWasOpen(isOpen);
+    if (isOpen) { setTab(initialTab); setError(""); }
+  }
+
+  // Give focus back to whatever opened it
+  useEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    return () => { if (opener instanceof HTMLElement) opener.focus(); };
+  }, [isOpen]);
 
   // Focus trap
   useEffect(() => {
     const modal = modalRef.current;
-    if (!modal) return;
+    if (!modal || !isOpen) return;
 
     const focusable = modal.querySelectorAll<HTMLElement>(
       'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
@@ -50,12 +74,8 @@ function AuthModalContent({ initialTab, onClose }: { initialTab: AuthTab; onClos
     }
 
     document.addEventListener("keydown", onKeyDown);
-    const savedTrigger = triggerElRef.current;
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      if (savedTrigger instanceof HTMLElement) savedTrigger.focus();
-    };
-  }, [onClose, tab]);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onClose, tab, isOpen]);
 
   const handleLogin = useCallback(async (email: string, password: string) => {
     setError("");
@@ -88,68 +108,24 @@ function AuthModalContent({ initialTab, onClose }: { initialTab: AuthTab; onClos
   }, [loginWithGoogle, onClose]);
 
   return createPortal(
-    // eslint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div
-      style={{
-        position: "fixed", inset: 0, zIndex: 10000,
-        display: "flex", alignItems: "center", justifyContent: "center",
-        background: "rgba(0,0,0,0.75)",
-      }}
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}
-    >
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="auth-modal-title"
-        style={{
-          background: "#111",
-          border: `1px solid ${C.border}`,
-          maxWidth: "420px",
-          width: "calc(100% - 32px)",
-          maxHeight: "90vh",
-          overflowY: "auto",
-          padding: "32px",
-          position: "relative",
-        }}
-      >
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          style={{
-            position: "absolute", top: "12px", right: "12px",
-            background: "none", border: "none", color: C.text3,
-            fontSize: "18px", cursor: "pointer", padding: "4px 8px",
-            lineHeight: 1,
-          }}
-        >
-          &times;
-        </button>
-
-        <h2 id="auth-modal-title" style={{
-          fontFamily: C.serif, fontSize: "24px", fontWeight: 400,
-          color: C.text1, margin: "0 0 24px",
-        }}>
-          {tab === "login" ? "Welcome Back" : "Create Account"}
-        </h2>
-
-        <div style={{ display: "flex", gap: "8px", marginBottom: "24px" }}>
-          <button onClick={() => { setTab("login"); setError(""); }} style={toggleBtn(tab === "login")}>
-            Sign In
-          </button>
-          <button onClick={() => { setTab("register"); setError(""); }} style={toggleBtn(tab === "register")}>
-            Create Account
-          </button>
+    // Escape and the close key do the same from the keyboard
+    // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
+    <div className="shade" data-closed={!isOpen || undefined} inert={!isOpen} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={modalRef} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" className="hatch plate">
+        <div className="sheet-bar">
+          <h2 id="auth-modal-title">{tab === "login" ? "Welcome Back" : "Create Account"}</h2>
+          <button type="button" className="key" onClick={onClose} aria-label="Close"><PixelIcon name="close" /></button>
         </div>
-
-        {tab === "login" ? (
-          <LoginForm onSubmit={handleLogin} error={error} />
-        ) : (
-          <RegisterForm onSubmit={handleRegister} error={error} />
-        )}
-
-        <GoogleButton onToken={handleGoogle} />
+        <Glass label="Account">
+          <div className="form">
+            <div className="bank" role="group" aria-label="Account">
+              <button type="button" aria-pressed={tab === "login"} onClick={() => { setTab("login"); setError(""); }}>Sign In</button>
+              <button type="button" aria-pressed={tab === "register"} onClick={() => { setTab("register"); setError(""); }}>Create Account</button>
+            </div>
+            {isOpen && (tab === "login" ? <LoginForm onSubmit={handleLogin} error={error} /> : <RegisterForm onSubmit={handleRegister} error={error} />)}
+            <GoogleButton onToken={handleGoogle} visible={isOpen} />
+          </div>
+        </Glass>
       </div>
     </div>,
     document.body,

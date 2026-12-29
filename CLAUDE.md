@@ -107,23 +107,42 @@ The function derives all `inp` state fields from these responses and returns the
 
 ### UI Structure
 
-The main `App` component manages all state. Key state:
-- `inp` — all numeric calculator inputs (marketCap, debt, cash, shares, ttmEPS, forwardEPS, historicalGrowth, analystGrowth, revenuePerShare, targetMargin, inceptionGrowth, breakEvenYear, currentPrice, sma200)
-- `manual` — toggles between API-fetched read-only display and editable `<Field>` inputs
-- `noiseFilter` — strips the verdict card down to just the payback number
-- `showMethodology` — swaps in the `<MethodologyPage>` full-screen view
+The whole site is one slot machine (`src/components/Machine/Machine.tsx`): a marquee (search and header keys), a main cabinet (reels, lever, verdict, payout), a wing (the big glass) and a deck of buttons. `useMachineLayout()` decides how much of it shows:
 
-`result` is derived via `useMemo(() => calcTUP(inp, mode), [inp, mode])` — recalculates on every input change.
+- `single`: phones, and iPhone Duo shut. The wing is folded into the main cabinet's glass, as extra pages.
+- `wide` / `tall`: desktop, tablets and iPhone Duo open. The wing slides out to the side, or below. Unfolding reaches the page only as a window resize.
+
+The lever is always on the right edge of the machine, at every size, in its own rail (`LeverRail`): `lever` on `Machine` adds the rail and puts the main cabinet on the right. The arm is drawn from one number, `--pull`; it swings down on a pull and slings straight back up while the reels turn. Pages without a lever (manual, guide, watchlist) keep it on the left.
+
+The page itself never scrolls. Content is split into channels (`Screen` pages), long tables turn pages (`useRowsThatFit`), and only long text scrolls inside its glass. Check a change at 382×580 and 951×585 (iPhone Duo shut and open), 669×867, 390×664, 320×568, 1280×665 and 1440×900.
+
+The price graph draws its own lines (`Traces.tsx`): glowing strokes and a spark that runs across once. Recharts only does the axes and the tooltip there. The metric wheel (`MetricWheel`) is drawn in the same light, by a sonar sweep that goes round once. They share `src/lib/glow.ts`.
+
+The charts and the pages off the first screen load right after it (`src/lazyParts.ts`). If one can't be fetched, `PartBoundary` shows a message in its place.
+
+While the reels turn the glass runs a coin game (`CoinDrop`, rules in `src/lib/coinGame/game.ts`). One game lasts the whole visit, so stacks carry over between spins. The gamepad key in the marquee leaves the game on the glass (`playing`) until that key, a deck button or the lever ends it; without a spin on, every stack pays the same. Points wait in localStorage and are added to the account through `/api/game` (`server/routes-game.js`, table `game_scores`) once someone is signed in.
+
+Deploying `dev` also installs `server/nginx.conf`, which is production's: a change to that file is live on both as soon as it reaches `dev`.
+
+`App.tsx` picks the view (play, manual, guide, watchlist) and the sheet over the glass (odds, roll messages). When a company is found, `useReveal` brings it up in stages (reels, name and verdict, payout, glass); the coin game goes off as the reels start to land, and the deck stays lit throughout; pressing another deck button changes the channel with a short burst of static (`tuning`); a tap or key skips to the end. `useTickerFetch` holds the calculator inputs, and `result` is derived from them with `calcTUP`. Guru rows open on click only, never on hover.
 
 ### Styling
 
-All component styles are **inline style objects**. The only CSS classes are `rsp-*` names used solely as selectors for responsive media query overrides.
+Dark pixel grunge. Component styles are CSS classes; inline styles are for values that depend on data.
 
-- `src/index.css` — global resets (box-sizing, body, focus-visible, sr-only, skip-to-main)
-- `src/App.css` — keyframe animations (`spin`, `fadeInUp`, `heroGlow`) and all `rsp-*` responsive breakpoint overrides (desktop defaults, mobile, tablet)
-- `src/lib/theme.ts` — shared color tokens (`C`), font families, and reusable style objects (`inputShared`, `toggleBtn`)
+- `src/styles/base.css`: tokens, fonts, resets, sr-only, focus
+- `src/styles/machine.css`: cabinet, glass, reels, lever, deck, layouts and the unfolding animation
+- `src/styles/parts.css`: everything shown on the glass
+- `src/lib/theme.ts`: the same colours (`C`) for charts and data-dependent values
+- `src/assets/*.png`: textures from `scripts/make-textures.mjs`, and the verdict symbols from `scripts/make-symbols.mjs`
 
-Fonts loaded from Google Fonts at runtime: `Barlow Condensed`, `Space Grotesk`, `JetBrains Mono`.
+Icons are drawn as pixel grids by `PixelIcon`, and the detailed verdict symbols are `VerdictSymbol`.
+
+Buttons are raised caps that sink when pressed (`src/styles/base.css`). A new kind of button sets `--cap`, `--hi`, `--lo` and `--depth` and joins the selector list there; `src/lib/pressFeel.ts` marks the pressed one with `data-down`.
+
+Safari: don't let layout depend on `:has()` with siblings that come and go, and don't counter-rotate SVG text with CSS. Both broke there while working in Chromium. Use a data attribute, or work positions out in code (`MetricWheel`).
+
+Fonts are bundled with `@fontsource` (Press Start 2P, Silkscreen, VT323); production's CSP blocks fonts from `data:` URLs, so `vite.config.ts` never inlines them. All motion has a `prefers-reduced-motion` fallback.
 
 ### ESLint
 

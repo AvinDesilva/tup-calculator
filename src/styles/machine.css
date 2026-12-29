@@ -1,0 +1,477 @@
+/* The cabinet: wall, frame, cabinets, glass, reels, lever and deck */
+
+.wall {
+  position: relative;
+  height: 100dvh;
+  /* Below this the page scrolls, so nothing is lost when text is zoomed far in */
+  min-height: 330px;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, transparent 20%, rgba(0, 0, 0, 0.72) 90%), url("../assets/wall.png") 0 0 / 192px;
+  image-rendering: pixelated;
+  padding:
+    max(4px, env(safe-area-inset-top)) max(4px, env(safe-area-inset-right))
+    max(4px, env(safe-area-inset-bottom)) max(4px, env(safe-area-inset-left));
+}
+
+.machine {
+  --gap: 5px;
+  --deck: 56px;
+  --marquee: 54px;
+  position: relative;
+  width: 100%; height: 100%;
+  max-width: 1560px; max-height: 1000px;
+  display: grid;
+  grid-template-rows: var(--marquee) minmax(0, 1fr) var(--deck);
+  gap: var(--gap);
+  padding: var(--gap);
+  background: url("../assets/grime.png") 0 0 / 192px, linear-gradient(180deg, #48140f, #240a08);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 3px 0 var(--paint-hi), inset 3px 0 0 #7a281f, inset 0 -4px 0 #160504, inset -3px 0 0 #1b0706;
+}
+
+/* Painted metal */
+.plate {
+  background: url("../assets/grime.png") 40px 24px / 192px, var(--paint);
+  box-shadow: inset 0 3px 0 var(--paint-hi), inset 0 -3px 0 var(--paint-lo), inset 3px 0 0 rgba(150, 51, 40, 0.5), inset -3px 0 0 rgba(44, 12, 10, 0.7);
+  clip-path: var(--stepped);
+}
+
+/* Bare iron */
+.iron, .bay {
+  background: url("../assets/grime.png") 12px 60px / 192px, var(--iron);
+  box-shadow: inset 0 3px 0 var(--iron-hi), inset 0 -3px 0 var(--iron-lo), inset 3px 0 0 #3a3129, inset -3px 0 0 #15110e;
+  clip-path: var(--stepped);
+}
+
+/* ── Marquee ──────────────────────────────────────────────────────────────── */
+
+.marquee { display: flex; align-items: center; gap: 6px; padding: 0 8px 7px; position: relative; }
+
+.brand {
+  display: flex; align-items: center; height: 40px; padding: 0 4px; flex-shrink: 0;
+  font: 400 17px/1 var(--font-title); color: var(--amber);
+  text-shadow: 3px 3px 0 #2c0c0a, 0 0 14px rgba(255, 181, 46, 0.45);
+}
+.brand-long { flex: 1; min-width: 0; font: 400 11px/1.3 var(--font-label); color: #f3d9a4; text-transform: uppercase; }
+.marquee-tools { display: flex; gap: 4px; margin-left: auto; flex-shrink: 0; }
+/* Four keys on a phone: closer together, and on the narrowest without the lens, so a ticker still fits */
+@media (max-width: 420px) {
+  .marquee { gap: 4px; padding-inline: 6px; }
+  .marquee-tools { gap: 3px; }
+  .marquee .marquee-tools .key { min-width: 36px; padding-inline: 6px; }
+}
+@media (max-width: 359px) {
+  .marquee .brand { font-size: 13px; padding: 0 2px; }
+  .marquee .coin-slot { padding-inline: 6px 2px; }
+  .marquee .coin-slot > svg { display: none; }
+  .marquee-tools { gap: 2px; }
+  .marquee .marquee-tools .key { min-width: 32px; padding-inline: 4px; }
+}
+
+.bulbs {
+  position: absolute; left: 8px; right: 8px; bottom: 4px; height: 4px;
+  background: repeating-linear-gradient(90deg, var(--amber) 0 4px, transparent 4px 16px);
+  opacity: 0.75;
+}
+.machine[data-busy] .bulbs { animation: chase 0.32s steps(4) infinite; opacity: 1; }
+
+/* ── Cabinets ─────────────────────────────────────────────────────────────── */
+
+.bays { min-height: 0; min-width: 0; display: grid; position: relative; }
+.bay { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; position: relative; }
+.bay-main { z-index: 2; }
+.bay-wing { z-index: 1; }
+
+/* Closed: both share one cabinet */
+.machine[data-layout="single"] .bays { display: flex; flex-direction: column; gap: 6px; padding: 8px; background: url("../assets/grime.png") 12px 60px / 192px, var(--iron); box-shadow: inset 0 3px 0 var(--iron-hi), inset 0 -3px 0 var(--iron-lo), inset 3px 0 0 #3a3129, inset -3px 0 0 #15110e; clip-path: var(--stepped); }
+.machine[data-layout="single"] .bay { background: none; box-shadow: none; clip-path: none; padding: 0; }
+.machine[data-layout="single"] .bay-main { flex: 0 0 auto; }
+.machine[data-layout="single"] .bay-wing, .machine[data-layout="single"] .bay-main[data-alone] { flex: 1 1 0; }
+.machine[data-layout="single"] .hinge { display: none; }
+.machine[data-lever][data-layout="single"] .bays { padding-right: calc(var(--rail) + 14px); }
+.machine[data-layout="single"] .rail { position: absolute; right: 8px; top: 8px; bottom: 8px; width: var(--rail); }
+
+/* Opened sideways. The seam sits in the middle, where iPhone Duo folds. The
+   lever's cabinet is on the right, so the arm is on the machine's right side
+   and under the right hand. Pages without a lever read left to right. */
+.machine[data-lever][data-layout="wide"] .bays > * { grid-row: 1; }
+.machine[data-lever][data-layout="wide"] .bay-wing { grid-column: 1; }
+.machine[data-lever][data-layout="wide"] .hinge { grid-column: 2; }
+.machine[data-lever][data-layout="wide"] :is(.bay-main, .rail) { grid-column: 3; }
+/* The arm shares the main cabinet's half, so the seam stays in the middle */
+.machine[data-lever]:not([data-layout="single"]) .bay-main { margin-right: calc(var(--rail) + 4px); }
+.machine:not([data-layout="single"]) .rail { justify-self: end; width: var(--rail); padding: 8px 6px; }
+.machine[data-layout="tall"] .bays > * { grid-column: 1; }
+.machine[data-layout="tall"] :is(.bay-main, .rail) { grid-row: 1; }
+.machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr); }
+.machine[data-layout="tall"] .bays { grid-template-rows: minmax(0, 1.1fr) 14px minmax(0, 1fr); }
+
+@media (min-width: 1100px) {
+  .machine[data-layout="wide"] { --gap: 8px; --notch: 6px; --marquee: 62px; --deck: 68px; }
+  .machine[data-layout="wide"] .bays { grid-template-columns: minmax(0, 5fr) 18px minmax(0, 7fr); }
+  .machine[data-lever][data-layout="wide"] .bays { grid-template-columns: minmax(0, 7fr) 18px minmax(0, 5fr); }
+  .machine[data-layout="wide"] .bay { padding: 12px; gap: 10px; }
+}
+
+/* Half-folded: keep each cabinet on its own half. Safari 27.1 only answers
+   these with a feature flag on; without it the seam is still in the middle. */
+@media (horizontal-viewport-segments: 2) {
+  .machine[data-layout="wide"] { width: 100%; max-width: none; }
+  .machine[data-layout="wide"] .bays, .machine[data-lever][data-layout="wide"] .bays {
+    grid-template-columns:
+      calc(env(viewport-segment-width 0 0) - 16px)
+      calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 14px)
+      minmax(0, 1fr);
+  }
+}
+@media (vertical-viewport-segments: 2) {
+  .machine[data-layout="tall"] { max-height: none; }
+  .machine[data-layout="tall"] .bays {
+    grid-template-rows:
+      calc(env(viewport-segment-height 0 0) - var(--marquee) - 21px)
+      calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 14px)
+      minmax(0, 1fr);
+  }
+}
+
+/* The rails the second cabinet rides out on */
+.hinge { position: relative; z-index: 0; display: flex; justify-content: space-evenly; background: var(--void); }
+.machine[data-layout="wide"] .hinge { flex-direction: column; margin: 6px -4px; }
+.machine[data-layout="tall"] .hinge { flex-direction: row; margin: -4px 6px; }
+.hinge i {
+  background: linear-gradient(180deg, #8b7d68 0 3px, #5b4f41 3px 8px, #2a231c 8px 11px, #0c0a08 11px 14px);
+  height: 14px; width: 100%;
+}
+.machine[data-layout="tall"] .hinge i {
+  width: 14px; height: 100%;
+  background: linear-gradient(90deg, #8b7d68 0 3px, #5b4f41 3px 8px, #2a231c 8px 11px, #0c0a08 11px 14px);
+}
+
+/* Opening: the wing rides out from behind the cabinet you were holding, the
+   frame follows it, and the lights come on once it has locked */
+.machine[data-motion="extending"] :is(.bay-main, .rail) { animation: clunk 0.24s 0.62s steps(3) both; }
+.machine[data-motion="extending"][data-layout="wide"] { animation: frame-right 0.62s steps(14) both; }
+.machine[data-lever][data-motion="extending"][data-layout="wide"] { animation-name: frame-left; }
+.machine[data-motion="extending"][data-layout="wide"] .bay-wing { animation: slide-right 0.62s steps(14) both; }
+.machine[data-lever][data-motion="extending"][data-layout="wide"] .bay-wing { animation-name: slide-left; }
+.machine[data-motion="extending"][data-layout="tall"] { animation: frame-down 0.62s steps(14) both; }
+.machine[data-motion="extending"][data-layout="tall"] .bay-wing { animation: slide-down 0.62s steps(14) both; }
+.machine[data-motion="extending"] .bay-wing .glass-content { animation: power-on 0.42s 0.66s steps(6) both; }
+.machine[data-motion="extending"] .bulbs { animation: chase 0.2s steps(4) 5; }
+.machine[data-motion="retracting"] { animation: clunk 0.26s steps(3) both; }
+
+@keyframes slide-right { from { transform: translateX(calc(-100% - 14px)); } }
+@keyframes slide-left { from { transform: translateX(calc(100% + 14px)); } }
+@keyframes slide-down { from { transform: translateY(calc(-100% - 14px)); } }
+@keyframes frame-right { from { clip-path: inset(0 50% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes frame-left { from { clip-path: inset(0 0 0 50%); } to { clip-path: inset(0 0 0 0); } }
+@keyframes frame-down { from { clip-path: inset(0 0 46% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes clunk { 0% { transform: translate(-5px, 0); } 50% { transform: translate(3px, 2px); } 100% { transform: none; } }
+@keyframes power-on { 0% { opacity: 0; filter: brightness(3); } 40% { opacity: 1; } 60% { opacity: 0.35; } 100% { opacity: 1; filter: none; } }
+@keyframes chase { to { background-position: 16px 0; } }
+
+/* ── Glass ────────────────────────────────────────────────────────────────── */
+
+.screen { flex: 1 1 0; min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+
+.glass {
+  flex: 1 1 0; min-height: 0; position: relative;
+  background: radial-gradient(ellipse at 50% 0, #211a13, var(--bg) 70%);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 4px 0 #060504, inset 4px 0 0 #0a0807, inset 0 -3px 0 #3f362c, inset -3px 0 0 #2c251f;
+}
+.glass::after { /* scan lines */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.16) 0 1px, transparent 1px 4px);
+}
+/* More above or below: a chunky shadow at that edge */
+.glass::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  background:
+    linear-gradient(180deg, #070605 0 4px, rgba(7, 6, 5, 0.7) 4px 8px, transparent 8px) top / 100% 12px no-repeat,
+    linear-gradient(0deg, #070605 0 4px, rgba(7, 6, 5, 0.75) 4px 12px, rgba(7, 6, 5, 0.35) 12px 20px, transparent 20px) bottom / 100% 24px no-repeat;
+}
+.glass[data-above]::before, .glass[data-below]::before { opacity: 1; }
+.glass[data-above]:not([data-below])::before { background-size: 100% 12px, 0 0; }
+.glass[data-below]:not([data-above])::before { background-size: 0 0, 100% 24px; }
+
+.glass-body {
+  height: 100%; overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #6b5d4b transparent;
+  container: glass / inline-size;
+}
+.glass-content { padding: 14px 14px 18px; min-height: 100%; display: flex; flex-direction: column; }
+.glass-content > * { flex-shrink: 0; }
+@media (max-height: 949px) { .glass-content { padding: 8px 14px 8px; } }
+.glass-content.is-fill { height: max(100%, 250px); padding-bottom: 12px; display: flex; flex-direction: column; }
+
+.glass-content > .ticket { margin-block: auto; }
+
+.channels { display: flex; gap: 4px; flex-shrink: 0; }
+.channel {
+  --cap: #241d18; --hi: #51463a; --lo: #110d0a; --depth: 4px; --notch: 3px;
+  flex: 1 1 auto; min-width: 0; min-height: 32px; padding-inline: 5px;
+  font: 400 11px/1 var(--font-label); text-transform: uppercase; color: var(--text2);
+}
+.channel[aria-pressed="true"] { --cap: var(--amber); --hi: #ffdd9a; --lo: #a56a0c; color: var(--void); }
+
+/* ── Reels ────────────────────────────────────────────────────────────────── */
+
+.reel-unit { flex-shrink: 0; display: flex; gap: 8px; align-items: stretch; }
+.reel-box {
+  flex: 1; min-width: 0; padding: 8px; position: relative;
+  background: linear-gradient(180deg, #8a6a2c, #4c3713 60%, #2f210b);
+  clip-path: var(--stepped);
+  box-shadow: inset 0 3px 0 #d6ab55, inset 0 -3px 0 #1f1507, inset 3px 0 0 #a9823a, inset -3px 0 0 #2f210b;
+}
+.reels { --size: 62px; position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #070605; padding: 4px; }
+.reel { position: relative; overflow: hidden; height: calc(var(--size) * 1.5); background: linear-gradient(180deg, #6d6452, #e9dcbc 30% 70%, #6d6452); }
+.reel::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 6, 5, 0.85), transparent 34% 66%, rgba(7, 6, 5, 0.85)); }
+.reel-strip { margin-top: calc(var(--size) * 0.25); transform: translateY(calc(var(--cell) * -100% / var(--cells))); transition: transform 0.5s cubic-bezier(0.3, 1.5, 0.5, 1); animation: reel-spin 0.26s linear var(--turns), reel-stop 0.8s calc(var(--turns) * 0.26s) cubic-bezier(0.2, 1.25, 0.4, 1); }
+.reel-cell { height: var(--size); display: flex; align-items: center; justify-content: center; font: 400 calc(var(--size) * 0.66)/1 var(--font-title); color: #6f6551; padding-left: 0.08em; }
+.reel-cell[data-landed] { color: #1a1410; }
+.reel-cell[data-dim] { opacity: 0.3; }
+.symbol-art { image-rendering: pixelated; flex-shrink: 0; }
+.reel-symbol { width: var(--symbol, 64px); height: var(--symbol, 64px); margin-left: -0.08em; }
+/* The next symbol along shows under the one that landed, faintly */
+.reels:not([data-spinning]) .reel-cell:not([data-landed]) .reel-symbol { opacity: 0.2; }
+.payline { position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: rgba(190, 30, 20, 0.45); }
+
+.reels[data-spinning] .reel-strip { animation: reel-spin 0.5s linear infinite; }
+.reels[data-spinning] .reel:nth-child(2) .reel-strip { animation-duration: 0.43s; }
+.reels[data-spinning] .reel:nth-child(3) .reel-strip { animation-duration: 0.56s; }
+.reels[data-spinning] .reel-cell { filter: blur(1px); }
+.machine[data-busy] .reel-box { animation: rattle 0.2s steps(2) infinite; }
+
+@keyframes reel-stop { from { transform: none; } }
+@keyframes reel-spin { from { transform: translateY(calc(-1000% / var(--cells))); } to { transform: none; } }
+@keyframes rattle { 50% { transform: translate(1px, 1px); } }
+/* The whole cabinet shudders while the reels turn. Uneven, so it doesn't read as a loop */
+.machine[data-busy] { animation: shudder 0.62s linear infinite; }
+@keyframes shudder {
+  0%, 100% { transform: none; }
+  9% { transform: translate(-1.5px, 0.5px) rotate(-0.07deg); }
+  18% { transform: translate(1px, -1px) rotate(0.05deg); }
+  27% { transform: translate(-0.5px, 1.5px); }
+  38% { transform: translate(1.5px, 0) rotate(0.08deg); }
+  47% { transform: translate(-1px, -0.5px) rotate(-0.05deg); }
+  58% { transform: translate(0.5px, 1px); }
+  69% { transform: translate(-1.5px, -1px) rotate(-0.08deg); }
+  80% { transform: translate(1px, 0.5px) rotate(0.06deg); }
+  91% { transform: translate(-0.5px, -1px); }
+}
+
+/* ── Lever ────────────────────────────────────────────────────────────────── */
+
+/* The arm has the whole right side of the machine to itself. --pull runs from 0
+   (up) to 1 (down), and everything on the arm is worked out from it, so a drag,
+   the swing down and the sling back all move the same way. */
+@property --pull { syntax: "<number>"; inherits: true; initial-value: 0; }
+.machine { --rail: 58px; --ball: 1.3; }
+.rail { gap: 6px; z-index: 2; }
+.rail .key { flex: 0 0 44px; min-width: 0; padding-inline: 0; font-size: 10px; }
+.lever { position: relative; flex: 1; min-height: 72px; touch-action: none; background: #181411; clip-path: var(--stepped); box-shadow: inset 0 3px 0 #0b0908, inset 0 -3px 0 var(--iron-hi); cursor: grab; }
+.lever[data-arm="held"] { cursor: grabbing; }
+.lever-slot {
+  position: absolute; inset: 0; container: lever / size;
+  --near: calc(4 * var(--pull) * (1 - var(--pull))); /* 1 as the arm points at you, half way down */
+  --side: calc(1 - 2 * var(--pull));
+}
+.lever-slot::before { content: ""; position: absolute; left: calc(50% - 5px); width: 10px; top: 14px; bottom: 14px; background: var(--void); box-shadow: 0 0 0 2px #3a3129; }
+/* From the hub to the ball: shorter and thicker as it swings towards you */
+.lever-slot > * { --reach: calc(50cqh - 34px); position: absolute; }
+.lever-hub { left: calc(50% - 13px); top: calc(50% - 13px); width: 26px; height: 26px; background: #6f6250; box-shadow: inset 3px 3px 0 #a5957b, inset -3px -3px 0 #2a231c; clip-path: var(--stepped); }
+.lever-hub::after { content: ""; position: absolute; inset: 9px; background: #15110e; }
+.lever-arm {
+  left: calc(50% - 5px); width: 10px; top: 50%; height: var(--reach);
+  transform-origin: 50% 0; transform: scale(calc(1 + var(--near) * 0.5), calc(var(--side) * -1));
+  background: linear-gradient(90deg, #efe4cb 0 3px, #a89a81 3px 6px, #4b4135 6px);
+}
+.lever-ball {
+  left: calc(50% - 14px); top: calc(50% - 14px); width: 28px; height: 28px;
+  transform: translateY(calc(var(--reach) * var(--side) * -1)) scale(calc(var(--ball) * (1 + var(--near) * 0.3)));
+  background: linear-gradient(135deg, #ffb7a0 0 8px, transparent 8px) 6px 6px / 8px 8px no-repeat, #d42a1b;
+  box-shadow: inset -4px -4px 0 #7c130b, inset 4px 4px 0 #f4553c;
+  clip-path: polygon(8px 0, 20px 0, 20px 4px, 24px 4px, 24px 8px, 28px 8px, 28px 20px, 24px 20px, 24px 24px, 20px 24px, 20px 28px, 8px 28px, 8px 24px, 4px 24px, 4px 20px, 0 20px, 0 8px, 4px 8px, 4px 4px, 8px 4px);
+}
+.lever:disabled:not([data-arm="down"], [data-arm="sprung"]) .lever-ball { background-color: #6b5d4b; box-shadow: inset -4px -4px 0 #3a3129, inset 4px 4px 0 #8b7d68; }
+
+/* Down: slow to start, then it drops and knocks against the stop */
+.lever[data-arm="down"] { transition: --pull 0.6s cubic-bezier(0.6, 0, 0.8, 1); transition-timing-function: linear(0, 0.03 12%, 0.12 26%, 0.34 42%, 0.68 56%, 1 68%, 0.95 78%, 1 88%, 0.985 94%, 1); }
+/* Up: let go like a spring, past the top and back a few times */
+.lever:is([data-arm="up"], [data-arm="sprung"]) { transition: --pull 0.9s cubic-bezier(0.2, 1.3, 0.4, 1); transition-timing-function: linear(0, 0.04 6%, 0.45 17%, 1 28%, 1.035 33%, 1.03 37%, 0.95 46%, 1.018 60%, 0.985 74%, 1.005 87%, 1); }
+.lever[data-arm="sprung"] { animation: recoil 0.42s 0.25s steps(8) both; }
+.lever-streak { left: calc(50% - 6px); width: 12px; top: 48px; bottom: 34px; opacity: 0; background: linear-gradient(180deg, #ff8a5c, rgba(212, 42, 27, 0.5) 40%, transparent); }
+.lever[data-arm="sprung"] .lever-streak { animation: streak 0.45s 0.06s steps(7) backwards; }
+
+@keyframes recoil { 0% { transform: none; } 20% { transform: translateY(-5px); } 50% { transform: translateY(3px); } 75% { transform: translateY(-1px); } 100% { transform: none; } }
+@keyframes streak { 0% { opacity: 0; clip-path: inset(80% 0 0 0); } 30% { opacity: 0.9; clip-path: inset(0 0 0 0); } 100% { opacity: 0; clip-path: inset(0 0 70% 0); } }
+
+.lamp { width: 8px; height: 8px; background: var(--teal); box-shadow: 0 0 8px var(--teal); flex-shrink: 0; }
+.lever-lamp { position: absolute; right: 5px; top: 7px; }
+
+/* ── Verdict plate, under the reels ───────────────────────────────────────── */
+
+.verdict { flex-shrink: 0; min-width: 0; padding: 8px 12px 9px; background: #0c0a08; clip-path: var(--stepped); box-shadow: inset 0 3px 0 #050403, inset 0 -2px 0 #3a3129; display: flex; align-items: center; gap: 10px; min-height: 58px; }
+.verdict-text { flex: 1; min-width: 0; }
+.verdict-name { font: 400 13px/1.35 var(--font-title); text-transform: uppercase; }
+.verdict-sub { font-size: 18px; line-height: 1.15; color: var(--text2); overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.stock-name { font: 400 28px/1 var(--font-read); color: #fff6dd; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.verdict-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; font-size: 18px; line-height: 1.15; color: var(--text2); }
+
+.gauge { height: 8px; background: #050403; margin-top: 6px; }
+.gauge > span { display: block; height: 100%; transition: width 0.7s steps(12); -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+
+/* ── A company coming up ──────────────────────────────────────────────────── */
+
+/* One part after another. useReveal() sets the stages and their length */
+.machine[data-reveal] .stock-name { animation: type-in 0.28s 0.7s steps(14) backwards; }
+.machine[data-reveal] .verdict-line { animation: stamp 0.2s 0.98s steps(4) backwards; }
+.machine[data-reveal] :is(.verdict-icon, .verdict > svg) { animation: stamp 0.2s 0.98s steps(4) backwards; }
+.machine[data-reveal] .gauge > span { animation: fill-up 0.3s 1.12s steps(10) backwards; }
+.machine[data-reveal] .verdict > button { animation: come-on 0.2s 1.28s steps(3) backwards; }
+.machine[data-reveal] .bay-main :is(.payout .row, .payout-growth, .signals > *) { animation: type-in 0.22s calc(var(--nth, 0) * 0.13s) steps(8) backwards; }
+.machine[data-reveal] .payout .row:nth-child(2) { --nth: 1; }
+.machine[data-reveal] .payout .row:nth-child(3) { --nth: 2; }
+.machine[data-reveal] .payout-growth { --nth: 3; }
+.machine[data-reveal] .signals > * { --nth: 4; }
+.machine[data-reveal] .signals > :nth-child(n + 2) { --nth: 5; }
+.machine[data-reveal="glass"] .bay-wing .glass-content { animation: power-on 0.36s steps(6) backwards; }
+
+/* The coin game goes off like an old television: a line, then a dot, then dark */
+.switched-off { position: relative; flex: 1; }
+.switched-off::after { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 2px); height: 4px; background: #fff6dd; box-shadow: 0 0 14px var(--amber); opacity: 0; }
+.machine[data-reveal="landing"] .switched-off::after { animation: switch-off 0.32s steps(8); }
+@keyframes switch-off { 0% { opacity: 0.7; transform: scaleY(30); } 30% { opacity: 1; transform: none; } 80% { opacity: 1; transform: scaleX(0.03); } 100% { opacity: 0; transform: scaleX(0.01); } }
+
+@keyframes type-in { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.verdict-line { transform-origin: 0 50%; }
+
+@keyframes stamp { 0% { opacity: 0; transform: scale(1.6); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes fill-up { from { width: 0; } }
+@keyframes come-on { from { opacity: 0; } }
+
+/* Another deck button changes the channel: a burst of static, then the new picture rolls into place.
+   The page is new on the glass each time, so this starts afresh with it. */
+.machine[data-tuning] .bay-wing .glass::before {
+  background: linear-gradient(180deg, transparent, rgba(255, 246, 221, 0.4) 45%, rgba(255, 246, 221, 0.4) 55%, transparent) 0 0 / 100% 40% no-repeat, url("../assets/static.png") 0 0 / 288px;
+  image-rendering: pixelated;
+  animation: static 0.26s steps(1);
+}
+.machine[data-tuning] .bay-wing .glass-content { animation: roll-in 0.26s steps(1); }
+@keyframes static {
+  0% { opacity: 1; background-position: 0 -20%, 0 0; }
+  15% { opacity: 1; background-position: 0 15%, 117px 60px; }
+  30% { opacity: 0.95; background-position: 0 50%, 45px 183px; }
+  45% { opacity: 0.7; background-position: 0 85%, 201px 99px; }
+  60% { opacity: 0.4; background-position: 0 120%, 78px 231px; }
+  80% { opacity: 0.18; background-position: 0 160%, 156px 30px; }
+  100% { opacity: 0; }
+}
+/* Moves only, never scales or slants: the charts measure themselves as they arrive */
+@keyframes roll-in { 0% { transform: translateY(-40%); } 30% { transform: translateY(34px); } 45% { transform: translate(-7px, 16px); } 60% { transform: translate(5px, -6px); } 80% { transform: translate(-2px, 2px); } 100% { transform: none; } }
+
+/* ── Deck ─────────────────────────────────────────────────────────────────── */
+
+.deck { padding: 6px 7px; }
+.deck-row { height: 100%; display: flex; gap: 5px; }
+.arcade {
+  --cap: #2b241e; --hi: #655848; --lo: #15100c; --depth: 8px;
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  font: 400 10px/1 var(--font-label); text-transform: uppercase; letter-spacing: -0.02em; color: #e0cfab; padding-inline: 2px;
+}
+.arcade:hover:not(:disabled, [aria-pressed="true"]) { --cap: #3a3129; color: #fff6dd; }
+.arcade[aria-pressed="true"] { --cap: var(--amber); --hi: #ffdd9a; --lo: #a56a0c; color: #1a1206; }
+.arcade[data-tone="hot"] { --cap: #b3241a; --hi: #ee5b45; --lo: #5f0e08; color: #fff0e2; }
+.arcade[data-tone="hot"]:hover:not(:disabled) { --cap: #c4291d; }
+.arcade:disabled { color: var(--text3); opacity: 0.75; }
+@media (min-width: 700px) { .arcade { flex-direction: row; gap: 10px; font-size: 13px; letter-spacing: 0; } }
+
+/* ── The closed machine, by height ────────────────────────────────────────── */
+
+.machine[data-layout="single"] { --rail: 40px; --ball: 1.15; }
+.machine[data-layout="single"] .reels { --size: 62px; }
+.machine[data-layout="single"] .glass-content { padding: 10px 12px 14px; }
+@media (max-width: 359px) { .arcade { font-size: 9px; } .reels { --symbol: 48px; } }
+/* The reels already show the symbol and the years */
+:is(.machine[data-layout="single"], .machine[data-short]) .verdict-rest { position: absolute; clip-path: inset(50%); }
+.machine[data-layout="single"] .verdict-icon { display: none; }
+.machine[data-layout="single"] .verdict-name { font-size: 11px; }
+.machine[data-layout="single"] .stock-name { font-size: 26px; }
+.machine[data-layout="single"] .verdict { padding-block: 4px 5px; }
+
+@media (min-height: 840px) {
+  .machine[data-layout="single"] .stock-name { font-size: 32px; }
+  .machine[data-layout="single"] .verdict-name { font-size: 12px; }
+  .machine[data-layout="single"] .verdict { padding-block: 7px 9px; }
+}
+@media (min-height: 900px) {
+  .machine[data-layout="single"] .reels { --size: 72px; }
+}
+/* Away from the payout, the reels shrink into a corner and the glass takes the room */
+@media (max-height: 759px) and (min-height: 480px) {
+  .machine[data-compact] .bay-main { flex-direction: row; }
+  .machine[data-compact] .reel-unit { flex: 0 0 116px; }
+  .machine[data-compact] .reel-unit + .verdict { order: -1; }
+  .machine[data-compact] .verdict .gauge { display: none; }
+  .machine[data-compact] .reels { --size: 34px; --symbol: 32px; gap: 2px; padding: 2px; }
+  .machine[data-compact] .reel-box { padding: 4px; }
+  .machine[data-compact] .verdict { flex: 1; min-height: 0; padding: 4px 8px; gap: 6px; }
+  .machine[data-compact] .verdict-name { font-size: 9px; line-height: 1.2; }
+  .machine[data-compact] .stock-name { font-size: 20px; line-height: 0.85; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .machine[data-compact] .verdict-line { line-height: 1; margin-top: 2px; }
+}
+/* On its side: glass on the left, reels and lever on the right, in the same cabinet */
+@media (max-height: 479px) and (min-width: 540px) {
+  .machine[data-layout="single"] { --marquee: 48px; --deck: 44px; }
+  .machine[data-layout="single"] .bays { flex-direction: row; }
+  .machine[data-lever][data-layout="single"] .bays { flex-direction: row-reverse; }
+  .machine[data-layout="single"] .bay-main { flex: 0 1 44%; overflow: hidden auto; }
+  .machine[data-layout="single"] .reels { --size: 60px; --symbol: 48px; }
+  .machine[data-layout="single"] .arcade { flex-direction: row; gap: 5px; }
+  .machine[data-layout="single"] .verdict-name { font-size: 10px; }
+  .machine[data-layout="single"] .home h2 { font-size: 13px; }
+}
+
+/* Browser bars and the home bar take height from an open phone: the reels give
+   it back, so the payout below still shows whole */
+.machine[data-layout="wide"] .reels { --size: clamp(38px, calc(62px - (585px - 100dvh + env(safe-area-inset-top) + env(safe-area-inset-bottom)) * 0.66), 62px); --symbol: min(64px, calc(var(--size) * 1.1)); }
+@media (max-width: 1099px) {
+  .machine[data-layout="wide"] .verdict-icon { display: none; }
+  .machine[data-layout="wide"] .verdict-name { font-size: 12px; }
+}
+/* Plenty of width and little height: the verdict goes beside the reels, on the
+   left, so the lever keeps the right edge */
+.machine[data-layout="tall"] .reel-unit + .verdict { order: -1; }
+.machine[data-layout="tall"] .bay-main { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: auto minmax(0, 1fr); }
+.machine[data-layout="tall"] .bay-main > :is(.glass, .screen, .home) { grid-column: 1 / -1; min-height: 0; }
+.machine[data-layout="tall"] .bay-main:not([data-plates]) > .reel-unit { grid-column: 1 / -1; }
+.machine[data-layout="tall"] .bay-main > .verdict + .verdict { grid-column: 1 / -1; }
+.machine[data-layout="tall"] .bay-main[data-plates="2"] { grid-template-rows: auto auto minmax(0, 1fr); }
+.machine[data-layout="tall"] .verdict-name { font-size: 12px; }
+.machine[data-layout="tall"] .reels { --size: 66px; }
+@media (min-height: 1000px) { .machine[data-layout="tall"] .reels { --size: 92px; --symbol: 96px; } }
+@media (min-width: 1100px) and (min-height: 760px) {
+  .machine[data-layout="wide"] .reels { --size: clamp(80px, 12vh, 128px); --symbol: 96px; }
+  .machine[data-layout="wide"] { --rail: 88px; --ball: 1.7; }
+  .machine[data-layout="wide"] .verdict-name { font-size: 15px; }
+  .machine[data-layout="wide"] .stock-name { font-size: 36px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Still reels would look like a result, so while loading they are blank */
+  .reels[data-spinning] .reel-cell { visibility: hidden; }
+}
+
+/* The plate is as tall as the reels here, so a long name can take two lines */
+.machine[data-layout="tall"] .stock-name { font-size: 30px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+/* The narrowest phones: smaller reels and lever, so the stock and verdict fit beside them. */
+@media (max-width: 359px) {
+  .machine[data-layout="single"] { --rail: 32px; --ball: 0.95; }
+  .machine[data-compact] .reel-unit { flex-basis: 98px; }
+  .machine[data-compact] .reels { --size: 28px; --symbol: 26px; }
+  .machine[data-compact] .verdict { padding: 4px 6px; gap: 4px; }
+  .machine[data-compact] .verdict-name { font-size: 8px; }
+}

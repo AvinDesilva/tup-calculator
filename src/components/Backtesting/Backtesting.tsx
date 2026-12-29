@@ -1,116 +1,98 @@
-import { C } from "../../lib/theme.ts";
+import { useState } from "react";
 import { useBacktestData } from "../../hooks/useBacktestData.ts";
+import type { FMPIncomeStatement, FMPBalanceSheet, HistoricalPricePoint } from "../../lib/types.ts";
+import { Glass, PixelIcon, Screen, Stepper } from "../Machine";
 import { BacktestSummaryBar } from "./BacktestSummary.tsx";
-import { BacktestTable } from "./BacktestTable.tsx";
-import type { FMPIncomeStatement, FMPBalanceSheet, FMPCashFlow, HistoricalPricePoint } from "../../lib/types.ts";
+import { BacktestTable, BacktestYear } from "./BacktestTable.tsx";
 
 interface BacktestingProps {
   ticker: string;
   incomeHistory: FMPIncomeStatement[];
   balanceSheetHistory: FMPBalanceSheet[];
-  cashFlowHistory: FMPCashFlow[];
   priceHistory: HistoricalPricePoint[];
   shares: number;
   isFinancial?: boolean;
   currency: string;
   fxRates: Record<string, number>;
+  /** Room for the summary and the table on one page. */
+  roomy: boolean;
+  page: string;
+  onPageChange: (page: string) => void;
 }
 
 const STAGE_LABELS: Record<string, string> = {
-  idle:      "Initializing...",
+  idle:      "Warming up...",
   fetching:  "Loading benchmark data...",
   computing: "Computing historical signals...",
 };
 
-export function Backtesting({
-  ticker, incomeHistory, balanceSheetHistory, priceHistory, shares, isFinancial, currency, fxRates,
-}: BacktestingProps) {
+/** How the verdict would have looked in past years, and what happened next. */
+export function Backtesting({ ticker, incomeHistory, balanceSheetHistory, priceHistory, shares, isFinancial, currency, fxRates, roomy, page, onPageChange }: BacktestingProps) {
   const { stage, rows, summary, error, spyUnavailable } = useBacktestData({
-    ticker,
-    enabled: true,
-    incomeHistory,
-    balanceSheetHistory,
-    priceHistory,
-    shares,
-    isFinancial,
-    currency,
-    fxRates,
+    ticker, enabled: true, incomeHistory, balanceSheetHistory, priceHistory, shares, isFinancial, currency, fxRates,
   });
+  const [openYear, setOpenYear] = useState<number | null>(null);
+  const yearIndex = rows.findIndex(r => r.snapshot.year === openYear);
 
-  const isLoading = stage === "idle" || stage === "fetching" || stage === "computing";
+  if (stage !== "done" || error || !summary || rows.length === 0) {
+    const message = stage in STAGE_LABELS ? STAGE_LABELS[stage] : error || "No past years to test for this company.";
+    return (
+      <section className="screen" aria-label="Backtest">
+        <Glass label="Backtest"><div className="ticket" role="status"><PixelIcon name="backtest" size={36} color="var(--amber)" /><p className="prose">{message}</p></div></Glass>
+      </section>
+    );
+  }
 
-  return (
-    <div style={{ paddingBottom: "40px", animation: "fadeInUp 0.5s 0.05s ease both" }}>
-
-      {/* Section header */}
-      <div style={{
-        display: "flex", alignItems: "center", gap: "12px",
-        paddingTop: "20px", paddingBottom: "16px",
-        borderBottom: `1px solid ${C.borderWeak}`,
-        marginBottom: "4px",
-      }}>
-        <span style={{ fontFamily: C.mono, color: C.accent, fontSize: "14px", letterSpacing: "0.05em", fontWeight: 700 }}>05</span>
-        <h3 style={{ fontSize: "13px", fontWeight: 700, letterSpacing: "0.18em", textTransform: "uppercase", color: C.text2, margin: 0 }}>
-          Backtesting
-        </h3>
-        <div style={{ flex: 1, height: "1px", background: C.borderWeak }} />
-        {spyUnavailable && stage === "done" && (
-          <span style={{ fontSize: "9px", color: C.text3, letterSpacing: "0.1em" }}>
-            S&amp;P 500 data unavailable
-          </span>
-        )}
-      </div>
-
-      {/* Intro description */}
-      <p style={{ fontSize: "10px", color: C.text3, margin: "12px 0 0", lineHeight: 1.7 }}>
+  const summaryBar = (
+    <>
+      <p className="prose">
         Shows what the entry price implied about earnings power at each historical fiscal year-end,
         and whether the growth assumption built into that price actually materialised.
       </p>
-
-      {/* Loading state */}
-      {isLoading && (
-        <div style={{ padding: "40px 0", textAlign: "center" }}>
-          <div style={{ fontFamily: C.mono, fontSize: "11px", color: C.text2, letterSpacing: "0.1em" }}>
-            {STAGE_LABELS[stage] ?? "Loading..."}
-          </div>
-        </div>
-      )}
-
-      {/* Error state */}
-      {stage === "done" && error && (
-        <div style={{ padding: "32px 0", textAlign: "center" }}>
-          <div style={{ fontSize: "11px", color: C.text3, lineHeight: 1.7 }}>{error}</div>
-        </div>
-      )}
-
-      {/* Results */}
-      {stage === "done" && !error && rows.length > 0 && summary && (
-        <>
-          <BacktestSummaryBar summary={summary} spyUnavailable={spyUnavailable} />
-          <BacktestTable rows={rows} spyUnavailable={spyUnavailable} />
-
-          {/* Methodology note */}
-          <div style={{
-            marginTop: "24px", paddingTop: "16px",
-            borderTop: `1px solid ${C.borderWeak}`,
-            fontSize: "10px", color: C.text3, lineHeight: 1.8,
-          }}>
-            <strong style={{ color: C.text2, letterSpacing: "0.08em", textTransform: "uppercase", fontSize: "9px" }}>
-              Hindsight Limitation
-            </strong>
-            <br />
-            This is a decomposition, not a prospective signal test. Historical analyst consensus estimates
-            are unavailable from FMP, so actual next-year EPS growth is used as the forward estimate —
-            meaning every valuation label was computed with perfect knowledge of future earnings.
-            A real-time signal would have used analyst projections available at the time, which may have
-            been wrong. <strong style={{ color: C.text2 }}>Earnings Accuracy</strong> shows whether the growth
-            rate used held over the following 3 years. It benefits from the same hindsight, so read it as a best case.
-            {!spyUnavailable && " Alpha = stock return minus SPY return over the same window."}
-            {" "}Dividend yield is set to 0% for all historical snapshots.
-            {" "}† = balance sheet unavailable, enterprise value estimated from market cap only.
-          </div>
-        </>
-      )}
+      <BacktestSummaryBar summary={summary} spyUnavailable={spyUnavailable} />
+      {spyUnavailable && <p className="fine">S&amp;P 500 data unavailable</p>}
+    </>
+  );
+  const table = <BacktestTable rows={rows} spyUnavailable={spyUnavailable} onOpenYear={year => setOpenYear(year)} />;
+  const yearDetail = yearIndex >= 0 && (
+    <div className="stack">
+      <button type="button" className="key" onClick={() => setOpenYear(null)}><PixelIcon name="left" />All years</button>
+      <Stepper unit="year" index={yearIndex} count={rows.length} onChange={i => setOpenYear(rows[i].snapshot.year)}>Bought in {rows[yearIndex].snapshot.year}</Stepper>
+      <BacktestYear row={rows[yearIndex]} spyUnavailable={spyUnavailable} />
     </div>
+  );
+
+  return (
+    <Screen
+      title="Backtest"
+      page={page}
+      onPageChange={p => { setOpenYear(null); onPageChange(p); }}
+      pages={[
+        ...(roomy ? [
+          { id: "results", label: "Results", fill: !yearDetail, content: yearDetail || <>{summaryBar}{table}</> },
+        ] : [
+          { id: "results", label: "Results", content: <div className="stack">{summaryBar}</div> },
+          { id: "years", label: "Years", fill: !yearDetail, content: yearDetail || table },
+        ]),
+        {
+          id: "notes", label: "Notes", content: (
+            <div className="stack">
+              <h3 className="subhead">Hindsight Limitation</h3>
+              <p className="prose">
+                This is a decomposition, not a prospective signal test. Historical analyst consensus estimates
+                are unavailable from FMP, so actual next-year EPS growth is used as the forward estimate —
+                meaning every valuation label was computed with perfect knowledge of future earnings.
+                A real-time signal would have used analyst projections available at the time, which may have
+                been wrong. <strong>Earnings Accuracy</strong> shows whether the growth
+                rate used held over the following 3 years. It benefits from the same hindsight, so read it as a best case.
+                {!spyUnavailable && " Alpha = stock return minus SPY return over the same window."}
+                {" "}Dividend yield is set to 0% for all historical snapshots.
+                {" "}† = balance sheet unavailable, enterprise value estimated from market cap only.
+              </p>
+            </div>
+          ),
+        },
+      ]}
+    />
   );
 }

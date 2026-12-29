@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import { C } from "../../lib/theme.ts";
-import { SectionLabel } from "../primitives";
+import { PixelIcon, Stepper, useRowsThatFit } from "../Machine";
 import type { InsiderTradingData, InsiderTrade } from "../../lib/insiderTrading/types.ts";
 
 export interface InsiderTradingTableProps {
@@ -9,43 +9,6 @@ export interface InsiderTradingTableProps {
   fetchedAt: number; // ms timestamp from async fetch callback — not Date.now() in render
 }
 
-const mono = C.mono;
-
-const thStyle: React.CSSProperties = {
-  padding: "6px 8px",
-  fontSize: "9px",
-  fontWeight: 700,
-  letterSpacing: "0.15em",
-  textTransform: "uppercase",
-  color: "#888",
-  textAlign: "left",
-  borderBottom: "2px solid rgba(255,255,255,0.08)",
-  whiteSpace: "nowrap",
-};
-
-const tdStyle: React.CSSProperties = {
-  padding: "6px 8px",
-  fontSize: "11px",
-  borderBottom: "1px solid rgba(255,255,255,0.04)",
-  verticalAlign: "middle",
-};
-
-const summaryLabel: React.CSSProperties = {
-  fontSize: "11px",
-  fontWeight: 700,
-  letterSpacing: "0.15em",
-  textTransform: "uppercase",
-  color: "#888",
-  marginBottom: 4,
-};
-
-const summaryValue: React.CSSProperties = {
-  fontFamily: mono,
-  fontSize: "22px",
-  fontWeight: 600,
-  lineHeight: 1.2,
-};
-
 // C-suite roles that get highlighted in the table
 const HIGH_SIGNAL_ROLES = new Set(["CEO", "CFO", "COO", "CTO", "President"]);
 
@@ -53,7 +16,8 @@ function formatDate(dateStr: string): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr);
   if (isNaN(d.getTime())) return dateStr.slice(0, 10);
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" });
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "2-digit" })
+    .replace(" ", "\u00a0"); // a narrow table may break it before the year only
 }
 
 function formatValue(val: number): string {
@@ -126,109 +90,40 @@ function shortName(name: string): string {
   return name.length > 16 ? name.slice(0, 14) + "…" : name;
 }
 
-function FlagBadge({ label, color, title }: { label: string; color: string; title: string }) {
-  return (
-    <span
-      title={title}
-      aria-label={title}
-      style={{
-        display: "inline-block",
-        width: 16,
-        height: 16,
-        lineHeight: "16px",
-        textAlign: "center",
-        fontSize: "9px",
-        fontWeight: 700,
-        fontFamily: mono,
-        color,
-        border: `1px solid ${color}66`,
-        borderRadius: 2,
-        marginRight: 3,
-        letterSpacing: 0,
-        cursor: "help",
-      }}
-    >
-      {label}
-    </span>
-  );
-}
+const ROW = 53;
+const HEADINGS = 30;
 
 function TradeRow({ trade }: { trade: InsiderTrade }) {
-  const isBuy = trade.isBuy;
-  const { flags } = trade;
-  const roleAbbr = abbreviateRole(trade.typeOfOwner);
-  const isHighSignalRole = HIGH_SIGNAL_ROLES.has(roleAbbr);
-  const typeColor = isBuy ? "#10d97e" : flags.clusterSell ? "#FF4D00" : "#e8e4dc";
-  const code = txCode(trade.transactionType);
-  const isFlagged = !isBuy && (flags.discretionary || flags.clusterSell);
-
+  const { isBuy, flags } = trade;
+  const role = abbreviateRole(trade.typeOfOwner);
+  const flag = isBuy ? null
+    : flags.clusterSell ? { label: "Cluster", color: C.bad, title: `3+ insiders sold within 30 days${flags.clusterIncludesCFO ? ", CFO included" : ""}` }
+    : flags.discretionary ? { label: "Discr.", color: C.warn, title: "Discretionary: a voluntary open-market sale" }
+    : null;
   return (
-    <tr style={{ opacity: 1 }}>
-      <td style={{ ...tdStyle, fontFamily: mono, color: "#666", fontSize: "10px" }}>
-        {formatDate(trade.transactionDate)}
+    <tr>
+      <td className="num" style={{ color: C.text2 }}>{formatDate(trade.transactionDate)}</td>
+      <td className="left" style={{ height: ROW }}>
+        <span title={trade.reportingName}>{shortName(trade.reportingName)}</span><br />
+        <span className="fine" title={trade.typeOfOwner} style={HIGH_SIGNAL_ROLES.has(role) ? { color: C.accent } : undefined}>{role}</span>
       </td>
-      <td style={{ ...tdStyle, color: "#e8e4dc", maxWidth: 100 }}>
-        <span title={trade.reportingName}>{shortName(trade.reportingName)}</span>
+      <td className="left">
+        <span style={{ color: isBuy ? C.good : flags.clusterSell ? C.bad : undefined }}>{txCode(trade.transactionType)}</span>
+        {flag && <><br /><span className="fine" title={flag.title} style={{ color: flag.color }}>{flag.label}</span></>}
       </td>
-      <td
-        style={{ ...tdStyle, fontSize: "10px", fontWeight: isHighSignalRole ? 700 : 400, color: isHighSignalRole ? C.accent : "#666" }}
-        title={trade.typeOfOwner}
-      >
-        {roleAbbr}
+      <td className="num">
+        {trade.totalValue > 0 ? formatValue(trade.totalValue) : "—"}<br />
+        <span className="fine">{formatShares(trade.securitiesTransacted)} sh</span>
       </td>
-      <td style={{ ...tdStyle, fontFamily: mono, color: typeColor, fontWeight: 700, fontSize: "10px" }}>
-        {code}
-      </td>
-      <td style={{ ...tdStyle, fontFamily: mono, color: "#e8e4dc", textAlign: "right" }}>
-        {formatShares(trade.securitiesTransacted)}
-      </td>
-      <td style={{ ...tdStyle, fontFamily: mono, color: "#888", textAlign: "right" }}>
-        {trade.totalValue > 0 ? formatValue(trade.totalValue) : "—"}
-      </td>
-      <td style={{ ...tdStyle, fontFamily: mono, textAlign: "right", fontWeight: 600, color: isBuy ? "#10d97e" : "#FF4D00", fontSize: "10px" }}>
-        {stakeChangePct(trade)}
-      </td>
-      <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
-        {isFlagged && (
-          <>
-            {flags.clusterSell && (
-              <FlagBadge
-                label="C"
-                color="#FF4D00"
-                title={`Cluster: 3+ insiders sold within 30 days${flags.clusterIncludesCFO ? " — includes CFO" : ""}`}
-              />
-            )}
-            {flags.discretionary && !flags.clusterSell && (
-              <FlagBadge
-                label="D"
-                color="#f5a020"
-                title="Discretionary sell — voluntary open-market sale"
-              />
-            )}
-          </>
-        )}
-      </td>
+      <td className="num" style={{ color: isBuy ? C.good : C.bad }}>{stakeChangePct(trade)}</td>
     </tr>
   );
 }
 
-const toggleBtnStyle = (active: boolean): React.CSSProperties => ({
-  fontSize: "9px",
-  fontWeight: 700,
-  fontFamily: mono,
-  letterSpacing: "0.05em",
-  padding: "2px 6px",
-  background: active ? "rgba(196,160,110,0.2)" : "transparent",
-  border: `1px solid ${active ? "#C4A06E" : "rgba(255,255,255,0.1)"}`,
-  color: active ? "#C4A06E" : "#666",
-  cursor: "pointer",
-});
-
-const PAGE_SIZE = 10;
-
 export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTradingTableProps) {
   const [windowDays, setWindowDays] = useState<180 | 730>(180);
   const [page, setPage] = useState(0);
+  const [ref, perPage] = useRowsThatFit(ROW, HEADINGS, 2);
 
   // Reset page when underlying data changes (new ticker searched)
   const [prevFetchedAt, setPrevFetchedAt] = useState(fetchedAt);
@@ -275,153 +170,56 @@ export function InsiderTradingTable({ data, loading, fetchedAt }: InsiderTrading
   const { buys, sells, disc, hasCluster } = windowSummary;
 
   const totalTrades = displayTrades.length;
-  const totalPages = Math.max(1, Math.ceil(totalTrades / PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(totalTrades / perPage));
   const safePage = Math.min(page, totalPages - 1);
-  const pageTrades = displayTrades.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const pageTrades = displayTrades.slice(safePage * perPage, (safePage + 1) * perPage);
 
   const hasData = data !== null;
   const windowLabel = windowDays === 180 ? "6 months" : "2 years";
 
-  const windowToggle = (
-    <div style={{ display: "flex" }}>
-      <button
-        aria-pressed={windowDays === 180}
-        onClick={() => { setWindowDays(180); setPage(0); }}
-        style={{ ...toggleBtnStyle(windowDays === 180), borderRadius: "3px 0 0 3px" }}
-      >6m</button>
-      <button
-        aria-pressed={windowDays === 730}
-        onClick={() => { setWindowDays(730); setPage(0); }}
-        style={{ ...toggleBtnStyle(windowDays === 730), borderRadius: "0 3px 3px 0", marginLeft: "-1px" }}
-      >2y</button>
-    </div>
-  );
-
   return (
-    <div style={{ marginTop: 20 }}>
-      <SectionLabel title="Insider Activity" badge={windowToggle} />
-
-      {/* Summary stats — horizontal columns, label on top, value below */}
-      {hasData && (
-        <div style={{ display: "flex", gap: 0, marginBottom: 20, borderBottom: `1px solid ${C.borderWeak}`, paddingBottom: 14 }}>
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <div style={summaryLabel}>Buys</div>
-            <div style={{ ...summaryValue, color: "#10d97e" }}>{buys}</div>
-          </div>
-          <div style={{ flex: 1, textAlign: "center" }}>
-            <div style={summaryLabel}>Sells</div>
-            <div style={{ ...summaryValue, color: sells > 0 ? C.text1 : "#505050" }}>{sells}</div>
-          </div>
-          {disc > 0 && (
-            <div style={{ flex: 1, textAlign: "center" }}>
-              <div style={summaryLabel}>Disc.</div>
-              <div style={{ ...summaryValue, color: "#f5a020" }}>{disc}</div>
-            </div>
-          )}
+    <div className="graph">
+      <div className="row" style={{ borderBottom: 0, padding: 0 }}>
+        <h3 className="label">
+          Insiders{hasData && <>: <span style={{ color: C.good }}>{buys} {buys === 1 ? "buy" : "buys"}</span>, {sells} {sells === 1 ? "sell" : "sells"}{disc > 0 && <span className="wide-only" style={{ color: C.warn }}>, {disc} discretionary</span>}</>}
+        </h3>
+        <div className="bank" role="group" aria-label="Trades from the last">
+          <button type="button" aria-pressed={windowDays === 180} aria-label="6 months" onClick={() => { setWindowDays(180); setPage(0); }}>6m</button>
+          <button type="button" aria-pressed={windowDays === 730} aria-label="2 years" onClick={() => { setWindowDays(730); setPage(0); }}>2y</button>
         </div>
-      )}
+      </div>
 
-      {/* Cluster alert banner */}
       {hasCluster && (
-        <div style={{
-          marginBottom: 10,
-          padding: "6px 10px",
-          border: "1px solid rgba(255,77,0,0.4)",
-          background: "rgba(255,77,0,0.06)",
-          fontSize: "10px",
-          color: "#FF4D00",
-          letterSpacing: "0.04em",
-        }}>
-          CLUSTER ALERT — multiple insiders sold within a 30-day window
-        </div>
+        <div className="notice" style={{ color: C.bad, paddingBlock: 4 }}><PixelIcon name="warning" size={18} /><p>Cluster<span className="wide-only"> alert</span>: 3+ sold in 30 days</p></div>
       )}
 
-      {loading && (
-        <div style={{ fontSize: "11px", color: "#505050", padding: "12px 0" }}>Loading insider trades…</div>
-      )}
+      {loading && <p className="prose" role="status">Loading insider trades…</p>}
+      {!loading && hasData && totalTrades === 0 && <p className="prose">No meaningful trades in the last {windowLabel}.</p>}
 
-      {!loading && hasData && displayTrades.length === 0 && (
-        <div style={{ fontSize: "11px", color: "#505050", padding: "12px 0" }}>No meaningful trades in the last {windowLabel}.</div>
-      )}
-
-      {!loading && displayTrades.length > 0 && (
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px" }}>
-            <caption className="sr-only">Insider trading activity — cluster and discretionary sells prioritized</caption>
-            <thead>
-              <tr>
-                <th scope="col" style={thStyle}>Date</th>
-                <th scope="col" style={thStyle}>Insider</th>
-                <th scope="col" style={thStyle}>Role</th>
-                <th scope="col" style={thStyle} title="P = purchase · S = open-market sell · S·OE = sell on option exercise">Code</th>
-                <th scope="col" style={{ ...thStyle, textAlign: "right" }}>Shares</th>
-                <th scope="col" style={{ ...thStyle, textAlign: "right" }}>Value</th>
-                <th scope="col" style={{ ...thStyle, textAlign: "right" }} title="% change in total shares held">% Stake</th>
-                <th scope="col" style={thStyle} title="C = Cluster sell · D = Discretionary">Flags</th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageTrades.map((trade, i) => (
-                <TradeRow key={`${trade.transactionDate}-${trade.reportingCik || i}`} trade={trade} />
-              ))}
-            </tbody>
-          </table>
-
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", marginTop: 12, gap: 12 }}>
-            <button
-              onClick={() => setPage(p => Math.max(0, p - 1))}
-              disabled={safePage === 0}
-              aria-label="Previous page"
-              style={{
-                background: "none",
-                border: "none",
-                fontFamily: mono,
-                fontSize: "14px",
-                color: safePage === 0 ? "#333" : C.text2,
-                cursor: safePage === 0 ? "default" : "pointer",
-                padding: "4px 8px",
-              }}
-            >←</button>
-            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-              {Array.from({ length: totalPages }, (_, i) => (
-                <button
-                  key={i}
-                  onClick={() => setPage(i)}
-                  aria-label={`Page ${i + 1}`}
-                  aria-current={i === safePage ? "page" : undefined}
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: "50%",
-                    border: "none",
-                    background: i === safePage ? C.accent : "rgba(255,255,255,0.12)",
-                    cursor: totalPages > 1 ? "pointer" : "default",
-                    padding: 0,
-                    transition: "background 0.15s",
-                  }}
-                />
-              ))}
-            </div>
-            <button
-              onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-              disabled={safePage === totalPages - 1}
-              aria-label="Next page"
-              style={{
-                background: "none",
-                border: "none",
-                fontFamily: mono,
-                fontSize: "14px",
-                color: safePage === totalPages - 1 ? "#333" : C.text2,
-                cursor: safePage === totalPages - 1 ? "default" : "pointer",
-                padding: "4px 8px",
-              }}
-            >→</button>
+      {!loading && totalTrades > 0 && (
+        <>
+          <div ref={ref} style={{ flex: "1 1 0", minHeight: 0, overflow: "hidden auto" }}>
+            <table className="data-table is-insiders">
+              <caption className="sr-only">Insider trading activity, cluster and discretionary sells and purchases</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col" className="left">Insider</th>
+                  <th scope="col" className="left" title="P = purchase, S = open-market sell, S·OE = sell on option exercise">Code</th>
+                  <th scope="col">Value</th>
+                  <th scope="col" title="% change in total shares held">Stake</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageTrades.map((trade, i) => (
+                  <TradeRow key={`${trade.transactionDate}-${trade.reportingCik || i}`} trade={trade} />
+                ))}
+              </tbody>
+            </table>
           </div>
-
-          <div style={{ marginTop: 8, fontSize: "10px", color: "#505050", lineHeight: 1.6 }}>
-            C = cluster (3+ insiders / 30d) · D = discretionary open-market sell · <span style={{ color: C.accent }}>gold role</span> = C-suite
-          </div>
-        </div>
+          {totalPages > 1 && <Stepper unit="page of trades" index={safePage} count={totalPages} onChange={setPage}>Page {safePage + 1} of {totalPages}</Stepper>}
+          <p className="fine">P purchase, S sell, S·OE <span className="wide-only">sell </span>on option<span className="wide-only"> exercise. <span style={{ color: C.accent }}>Gold role</span> = C-suite.</span></p>
+        </>
       )}
     </div>
   );
