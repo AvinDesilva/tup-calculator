@@ -7,7 +7,7 @@ import type { Mode, TUPResult, GrowthScenario, PriceMode } from "./lib/types.ts"
 
 import { CoinDrop, Deck, Glass, Machine, Paytable, PixelIcon, Screen, useMachineLayout } from "./components/Machine";
 import { MarqueeTools } from "./components/Marquee";
-import { ReelUnit } from "./components/ReelUnit";
+import { LeverRail, ReelUnit } from "./components/ReelUnit";
 import { Home } from "./components/Home";
 import { PayoutPanel, VerdictPlate, reelFaces } from "./components/VerdictCard";
 import { ResultScreen, TABS } from "./components/Results";
@@ -191,9 +191,9 @@ export default function App() {
     const spinning = loading || rollingDice;
     const shown = company && !spinning ? result : null;
 
-    const reels = (
-      <ReelUnit
-        faces={reelFaces(hasSearched ? shown : null)}
+    const reels = <ReelUnit faces={reelFaces(hasSearched ? shown : null)} spinning={spinning} />;
+    const lever = (
+      <LeverRail
         loading={loading}
         pulling={rollingDice}
         onPull={() => startRoll(rollDice)}
@@ -246,7 +246,7 @@ export default function App() {
       return (
         <Machine
           {...machine}
-          lever
+          lever={lever}
           busy={rollingDice}
           plates={[progressPlate, errorPlate].filter(Boolean).length}
           marquee={sign("Time until payback")}
@@ -307,7 +307,7 @@ export default function App() {
     return (
       <Machine
         {...machine}
-        lever
+        lever={lever}
         busy={spinning}
         plates={[progressPlate, errorPlate, verdictPlate].filter(Boolean).length}
         compact={single && shown != null && !sheet && !onPayout}
